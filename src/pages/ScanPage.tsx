@@ -1,0 +1,534 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import type {
+  Html5Qrcode as Html5QrcodeType,
+  Html5QrcodeResult
+} from 'html5-qrcode';
+import {
+  AlertTriangle,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  Flashlight,
+  FlashlightOff,
+  Focus,
+  Keyboard,
+  Loader2,
+  PlusCircle,
+  QrCode,
+  ScanLine
+} from 'lucide-react';
+import { useCylinders } from '../store/CylinderContext';
+import { OpticalFormatLabel } from '../types/cylinder';
+
+type ExtendedCapabilities = MediaTrackCapabilities & {
+  torch?: boolean;
+  focusMode?: string[];
+};
+
+type ExtendedConstraintSet = MediaTrackConstraintSet & {
+  torch?: boolean;
+  focusMode?: string;
+};
+
+type FramePreset = 'square' | 'barcode';
+
+interface LastOpticalScan {
+  raw_qr_value: string;
+  normalizedCode: string;
+  formatLabel: OpticalFormatLabel;
+  matched: boolean;
+}
+
+function extractLookupCode(rawText: string): string {
+  const trimmed = rawText.trim();
+  const urlMatch = trimmed.match(/\/t\/([A-Za-z0-9_-]+)/i);
+  if (urlMatch && urlMatch[1]) {
+    return decodeURIComponent(urlMatch[1]).toUpperCase();
+  }
+  return trimmed.toUpperCase();
+}
+
+function resolveOpticalFormatLabel(result?: Html5QrcodeResult): OpticalFormatLabel {
+  const name = (result?.result?.format?.formatName ?? '').toUpperCase();
+  if (name.includes('DATA_MATRIX')) return 'Data Matrix';
+  if (name.includes('CODE_128')) return 'Code 128';
+  if (name.includes('CODE_39')) return 'Code 39';
+  if (name.includes('EAN_13')) return 'EAN-13';
+  if (name.includes('QR')) return 'QR';
+  const code = result?.result?.format?.format;
+  if (code === 6) return 'Data Matrix';
+  if (code === 5) return 'Code 128';
+  if (code === 3) return 'Code 39';
+  if (code === 9) return 'EAN-13';
+  return 'QR';
+}
+
+function getFormatBadgeStyle(format: OpticalFormatLabel): string {
+  switch (format) {
+    case 'Data Matrix':
+      return 'bg-violet-100 text-violet-800 border-violet-300';
+    case 'Code 128':
+    case 'Code 39':
+      return 'bg-amber-100 text-amber-900 border-amber-300';
+    case 'EAN-13':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+    case 'QR':
+      return 'bg-sky-100 text-sky-800 border-sky-300';
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-300';
+  }
+}
+
+export const ScanPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { getByQr, recordOpticalScan, pushToast } = useCylinders();
+
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [isTorchOn, setIsTorchOn] = useState(false);
+  const [autoFocusActive, setAutoFocusActive] = useState(false);
+  const [framePreset, setFramePreset] = useState<FramePreset>('square');
+  const [lastScan, setLastScan] = useState<LastOpticalScan | null>(null);
+  const [manualCode, setManualCode] = useState('');
+
+  const scannerRef = useRef<Html5QrcodeType | null>(null);
+  const videoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const handledRef = useRef(false);
+
+  const stopCamera = async () => {
+    const track = videoTrackRef.current;
+    if (track && isTorchOn) {
+      try {
+        await track.applyConstraints({
+          advanced: [{ torch: false } as ExtendedConstraintSet]
+        });
+      } catch {
+        // ignore
+      }
+    }
+    videoTrackRef.current = null;
+    setIsTorchOn(false);
+    setTorchSupported(false);
+    setAutoFocusActive(false);
+
+    const inst = scannerRef.current;
+    scannerRef.current = null;
+    setCameraActive(false);
+
+    if (inst) {
+      try {
+        if (inst.isScanning) await inst.stop();
+        inst.clear();
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void stopCamera();
+    };
+  }, []);
+
+  const processOpticalPayload = (decodedText: string, formatLabel: OpticalFormatLabel) => {
+    if (handledRef.current) return;
+
+    const raw_qr_value = decodedText.trim();
+    const lookupCode = extractLookupCode(raw_qr_value);
+    const found = getByQr(lookupCode) ?? getByQr(raw_qr_value);
+
+    setLastScan({
+      raw_qr_value,
+      normalizedCode: lookupCode,
+      formatLabel,
+      matched: Boolean(found)
+    });
+
+    if (found) {
+      handledRef.current = true;
+      recordOpticalScan(found.qr_code, raw_qr_value, formatLabel);
+      pushToast({
+        tone: 'success',
+        title: `${formatLabel} Okundu: ${found.qr_code}`,
+        description: found.gas_type
+      });
+      void stopCamera();
+      window.setTimeout(() => {
+        navigate(`/t/${encodeURIComponent(found.qr_code)}`, {
+          state: { raw_qr_value, formatLabel }
+        });
+      }, 240);
+    } else {
+      pushToast({
+        tone: 'warning',
+        title: `${formatLabel} Okundu (Kayıtlı Değil)`,
+        description: 'Aşağıdaki butonla bu kodu yeni tüp olarak ekleyebilirsiniz.'
+      });
+    }
+  };
+
+  const configureTrackCapabilities = async (qrInstance: Html5QrcodeType) => {
+    try {
+      const videoEl = document.querySelector('#qr-reader video') as HTMLVideoElement | null;
+      const stream = videoEl?.srcObject as MediaStream | null;
+      const track = stream?.getVideoTracks()?.[0] ?? null;
+      videoTrackRef.current = track;
+
+      let caps: ExtendedCapabilities | undefined;
+      if (track && typeof track.getCapabilities === 'function') {
+        caps = track.getCapabilities() as ExtendedCapabilities;
+      } else {
+        try {
+          caps = qrInstance.getRunningTrackCapabilities() as ExtendedCapabilities;
+        } catch {
+          caps = undefined;
+        }
+      }
+
+      setTorchSupported(Boolean(caps?.torch));
+
+      if (track && caps?.focusMode && caps.focusMode.includes('continuous')) {
+        try {
+          await track.applyConstraints({
+            advanced: [{ focusMode: 'continuous' } as ExtendedConstraintSet]
+          });
+          setAutoFocusActive(true);
+        } catch {
+          setAutoFocusActive(false);
+        }
+      }
+    } catch {
+      setTorchSupported(false);
+    }
+  };
+
+  const startCamera = async (preset: FramePreset = framePreset) => {
+    setCameraError(null);
+    setCameraLoading(true);
+    handledRef.current = false;
+
+    try {
+      await stopCamera();
+
+      // Performans: 340 KB'lık html5-qrcode motorunu yalnızca kamera açılırken dinamik yükle!
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+
+      const formatsToSupport = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.DATA_MATRIX,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13
+      ];
+
+      const qr = new Html5Qrcode('qr-reader', {
+        verbose: false,
+        formatsToSupport,
+        useBarCodeDetectorIfSupported: true
+      });
+      scannerRef.current = qr;
+      setCameraActive(true);
+
+      await qr.start(
+        { facingMode: 'environment' },
+        {
+          fps: 12,
+          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            if (preset === 'barcode') {
+              return {
+                width: Math.max(200, Math.min(340, Math.floor(viewfinderWidth * 0.84))),
+                height: Math.max(110, Math.min(165, Math.floor(viewfinderHeight * 0.44)))
+              };
+            }
+            const side = Math.max(180, Math.min(250, Math.floor(minEdge * 0.72)));
+            return { width: side, height: side };
+          },
+          videoConstraints: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        },
+        (decodedText, decodedResult) => {
+          const formatLabel = resolveOpticalFormatLabel(decodedResult);
+          processOpticalPayload(decodedText, formatLabel);
+        },
+        () => {
+          // Kare bazlı okunamama hatalarını yoksay
+        }
+      );
+
+      await configureTrackCapabilities(qr);
+    } catch (err) {
+      setCameraActive(false);
+      const msg = err instanceof Error ? err.message : String(err);
+      setCameraError(
+        msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')
+          ? 'Kamera izni verilmedi. Tarayıcı ayarlarından kamera iznini açın ya da aşağıdan tüp kodunu elle yazın.'
+          : 'Kamera başlatılamadı. Cihazınızda kamera yoksa aşağıdan tüp kodunu elle girebilirsiniz.'
+      );
+    } finally {
+      setCameraLoading(false);
+    }
+  };
+
+  const toggleTorch = async () => {
+    const track = videoTrackRef.current;
+    if (!track || !torchSupported) return;
+    const nextState = !isTorchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: nextState } as ExtendedConstraintSet]
+      });
+      setIsTorchOn(nextState);
+    } catch {
+      setTorchSupported(false);
+      setIsTorchOn(false);
+    }
+  };
+
+  const handleFramePresetChange = (nextPreset: FramePreset) => {
+    setFramePreset(nextPreset);
+    if (cameraActive) {
+      void startCamera(nextPreset);
+    }
+  };
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = manualCode.trim();
+    if (!raw) return;
+    handledRef.current = false;
+    processOpticalPayload(raw, 'Manuel');
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-5">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          Tüp Kodunu Okutun
+        </h1>
+        <p className="text-sm text-slate-500 mt-0.5">
+          QR kod, küçük Data Matrix veya çizgili barkod — kamerayı etikete tutmanız yeterli.
+        </p>
+      </div>
+
+      {/* Kamera Alanı */}
+      <section className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => handleFramePresetChange('square')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                framePreset === 'square' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              <QrCode className="w-3.5 h-3.5 text-sky-600" />
+              QR / Data Matrix
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFramePresetChange('barcode')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                framePreset === 'barcode' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              <ScanLine className="w-3.5 h-3.5 text-amber-600" />
+              Çizgili Barkod
+            </button>
+          </div>
+
+          {cameraActive && autoFocusActive && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+              <Focus className="w-3.5 h-3.5" />
+              Oto-Odak Açık
+            </span>
+          )}
+        </div>
+
+        <div className="relative rounded-2xl overflow-hidden bg-slate-950 min-h-[290px] sm:min-h-[330px] flex flex-col items-center justify-center">
+          <div id="qr-reader" className="w-full" />
+
+          {cameraActive && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                className={`relative transition-all duration-200 ${
+                  framePreset === 'barcode'
+                    ? 'w-[82%] max-w-[330px] h-[132px]'
+                    : 'w-[224px] h-[224px]'
+                }`}
+              >
+                <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-sky-400 rounded-tl-xl" />
+                <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-sky-400 rounded-tr-xl" />
+                <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-sky-400 rounded-bl-xl" />
+                <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-sky-400 rounded-br-xl" />
+                <div className="scan-laser-line" />
+              </div>
+
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/75 text-white text-[11px] font-semibold whitespace-nowrap">
+                Etiketi çerçevenin içine getirin
+              </div>
+            </div>
+          )}
+
+          {/* El Feneri (Yalnızca destekleyen cihazlarda görünür) */}
+          {cameraActive && torchSupported && (
+            <button
+              type="button"
+              onClick={() => void toggleTorch()}
+              aria-pressed={isTorchOn}
+              className={`absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border shadow-lg transition-all active:scale-95 ${
+                isTorchOn
+                  ? 'bg-amber-400 text-slate-950 border-amber-300'
+                  : 'bg-slate-900/80 text-white border-white/20'
+              }`}
+            >
+              {isTorchOn ? (
+                <>
+                  <Flashlight className="w-4 h-4" />
+                  <span>Flaş Açık</span>
+                </>
+              ) : (
+                <>
+                  <FlashlightOff className="w-4 h-4" />
+                  <span>El Feneri</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {!cameraActive && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-900 text-white">
+              <div className="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-400/30 grid place-items-center mb-3.5">
+                <QrCode className="w-7 h-7 text-sky-400" />
+              </div>
+              <p className="font-bold text-base">Kamerayı Açıp Etiketi Okutun</p>
+              <p className="text-xs text-slate-300 mt-1 max-w-xs">
+                QR, Data Matrix, Code 128, Code 39 ve EAN-13 kodlarını otomatik tanır.
+              </p>
+              <button
+                type="button"
+                disabled={cameraLoading}
+                onClick={() => void startCamera(framePreset)}
+                className="mt-4 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
+              >
+                {cameraLoading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Kamera Açılıyor...
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-5 h-5" />
+                    Kamerayı Başlat
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {cameraActive && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Kamera hazır — kod aranıyor
+            </span>
+            <button
+              type="button"
+              onClick={() => void stopCamera()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+            >
+              <CameraOff className="w-4 h-4" />
+              Kapat
+            </button>
+          </div>
+        )}
+
+        {/* Okunan Kod Sonucu */}
+        {lastScan && (
+          <div
+            className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              lastScan.matched ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
+            }`}
+          >
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                {lastScan.matched ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                )}
+                <span className="text-xs font-extrabold text-slate-900">
+                  {lastScan.matched ? 'Tüp bulundu, açılıyor...' : 'Bu kod henüz kayıtlı değil'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-extrabold border ${getFormatBadgeStyle(
+                    lastScan.formatLabel
+                  )}`}
+                >
+                  {lastScan.formatLabel}
+                </span>
+              </div>
+              <div className="text-xs text-slate-600 font-mono break-all">
+                Okunan Kod: <strong className="text-slate-900">{lastScan.raw_qr_value}</strong>
+              </div>
+            </div>
+
+            {!lastScan.matched && (
+              <Link
+                to={`/admin?tab=inventory&prefill_qr=${encodeURIComponent(
+                  lastScan.raw_qr_value
+                )}&prefill_format=${encodeURIComponent(lastScan.formatLabel)}`}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+              >
+                <PlusCircle className="w-4 h-4" />
+                Yeni Tüp Olarak Kaydet
+              </Link>
+            )}
+          </div>
+        )}
+
+        {cameraError && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 font-medium flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>{cameraError}</span>
+          </div>
+        )}
+
+        {/* Elle Kod Girme */}
+        <form onSubmit={handleManualSubmit} className="pt-2 border-t border-slate-100">
+          <label
+            htmlFor="manualQrInput"
+            className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mb-2"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            Veya tüp kodunu elle yazın
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="manualQrInput"
+              type="text"
+              value={manualCode}
+              onChange={(e) => setManualCode(e.target.value)}
+              placeholder="Örn: TR-O2-1042"
+              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-semibold uppercase focus:bg-white focus:border-sky-500 outline-none"
+            />
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shrink-0"
+            >
+              Aç
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+};

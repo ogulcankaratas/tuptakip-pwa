@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Touch-friendly oversized range slider for 3-second one-handed field operation */
+input[type="range"].field-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].field-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4px solid #0284c7;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+  cursor: grab;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type="range"].field-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 8px rgba(2, 132, 199, 0.18);
+}
+
+input[type="range"].field-slider::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4px solid #0284c7;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+  cursor: grab;
+}
+
+/* html5-qrcode container cleanup */
+#qr-reader {
+  border: none !important;
+}
+
+#qr-reader video {
+  border-radius: 14px !important;
+  object-fit: cover !important;
+  width: 100% !important;
+}
+
+#qr-reader__scan_region {
+  min-height: 300px;
+}
+
+#qr-reader__shaded_region {
+  border-color: rgba(15, 23, 42, 0.52) !important;
+}
+
+#qr-reader__dashboard {
+  display: none !important;
+}
+
+@keyframes scanLaser {
+  0%, 100% {
+    top: 10%;
+    opacity: 0.35;
+  }
+  50% {
+    top: 88%;
+    opacity: 0.95;
+  }
+}
+
+.scan-laser-line {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, #38bdf8, #0ea5e9, #38bdf8, transparent);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+  animation: scanLaser 2.2s ease-in-out infinite;
+}
+
+/* Print CSS for QR Label Sheets & Refill Order Lists */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .qr-print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  .qr-label-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    border: 1.5px solid #0f172a !important;
+    box-shadow: none !important;
+  }
+}

@@ -1,0 +1,25 @@
+import { bindings, defineConfig } from 'cf/config';
+
+export default defineConfig({
+  worker: {
+    name: 'tup-sure',
+    compatibilityDate: '2026-12-08',
+    entrypoint: './worker/index.ts',
+    observability: {
+      enabled: true,
+      traces: {
+        enabled: true
+      }
+    },
+    assets: {
+      notFoundHandling: 'single-page-application',
+      runWorkerFirst: ['/api/*']
+    },
+    env: {
+      DB: bindings.d1({
+        id: 'ebee4ecd-6dc0-4a1b-9daf-da497959435e',
+        name: 'tup-takip-db'
+      })
+    }
+  }
+});

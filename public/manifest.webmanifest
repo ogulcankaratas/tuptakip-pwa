@@ -1,0 +1,19 @@
+{
+  "name": "TüpTakip — Gaz Tüpü Tüketim ve Envanter Platformu",
+  "short_name": "TüpTakip",
+  "description": "Medikal ve endüstriyel gaz tüpleri için QR kod tabanlı canlı sanal geri sayım, kantar ölçüm ve envanter takip platformu.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0284c7",
+  "lang": "tr",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

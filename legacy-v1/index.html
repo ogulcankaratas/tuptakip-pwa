@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tüp Süre Hesaplayıcı — Gaz Tüpü Kullanım Ömrü &amp; Basınç Takibi</title>
+  <meta name="description" content="Oksijen, Argon, Mix, Azot, Helyum, CO₂, Dalış (SCUBA) ve Solunum (SCBA) tüplerinin litre ve bar bilgilerine göre kullanım süresini hassas şekilde hesaplayın." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <rect x="8.5" y="2" width="7" height="2.4" rx="1" fill="currentColor" opacity="0.85" />
+              <path d="M10.5 4.4V6.2H13.5V4.4" stroke="currentColor" stroke-width="1.6" />
+              <path d="M7 10.5C7 7.9 9.2 6.2 12 6.2C14.8 6.2 17 7.9 17 10.5V19.6C17 20.9 15.9 22 14.6 22H9.4C8.1 22 7 20.9 7 19.6V10.5Z" stroke="currentColor" stroke-width="1.8" />
+              <path d="M7.8 14.5H16.2" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">Tüp Süre Hesaplayıcı</h1>
+            <p class="brand-subtitle">Gaz tipi, litre ve basınç (bar) değerine göre kalan kullanım ömrü</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn-icon" id="btnShare" title="Mevcut ayarların bağlantısını kopyala">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            <span class="btn-label">Link Kopyala</span>
+          </button>
+
+          <button type="button" class="btn-icon" id="btnReset" title="Varsayılan değerlere sıfırla">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span class="btn-label">Sıfırla</span>
+          </button>
+
+          <button type="button" class="btn-icon btn-theme" id="btnTheme" aria-label="Tema değiştir" title="Açık / Koyu tema">
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Sticky Summary Bar -->
+    <div class="mobile-sticky-bar" id="mobileStickyBar" aria-hidden="true">
+      <div class="mobile-sticky-left">
+        <span class="mobile-sticky-gas" id="mobileGasLabel">Medikal Oksijen</span>
+        <span class="mobile-sticky-meta" id="mobileMetaLabel">10 L · 150 bar</span>
+      </div>
+      <div class="mobile-sticky-right">
+        <span class="mobile-sticky-duration" id="mobileDurationLabel">5 sa 25 dk</span>
+      </div>
+    </div>
+
+    <!-- Main Workspace Grid -->
+    <main class="main-grid">
+      <!-- LEFT COLUMN: INPUT CONTROLS -->
+      <section class="panel input-panel" aria-label="Tüp Parametreleri">
+        <!-- 1. Cylinder / Gas Type -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="step-badge">1</span>
+              <h2 class="card-title">Tüp / Gaz Tipi</h2>
+            </div>
+            <span class="standard-tag" title="Avrupa ve Türkiye standart tüp omuz renk kodlaması">TS EN 1089-3</span>
+          </div>
+
+          <div class="gas-grid" id="gasGrid" role="radiogroup" aria-label="Tüp tipi seçimi">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <div class="gas-info-banner" id="gasInfoBanner" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 16v-4M12 8h.01" />
+            </svg>
+            <p id="gasInfoText"></p>
+          </div>
+        </div>
+
+        <!-- 2. Cylinder Capacity (Liters) & Quantity -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="step-badge">2</span>
+              <h2 class="card-title">Tüp Hacmi (Litre)</h2>
+            </div>
+            <div class="qty-control" aria-label="Tüp adedi">
+              <span class="qty-label">Adet:</span>
+              <button type="button" class="qty-btn" id="qtyDec" aria-label="Tüp adedini azalt">−</button>
+              <input type="number" id="cylinderCount" class="qty-input" value="1" min="1" max="100" step="1" aria-label="Tüp sayısı" />
+              <button type="button" class="qty-btn" id="qtyInc" aria-label="Tüp adedini artır">+</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="input-with-unit">
+              <input type="number" id="cylinderLiters" class="num-input" value="10" min="0.5" max="1000" step="0.5" inputmode="decimal" aria-label="Tüp su hacmi litre cinsinden" />
+              <span class="unit-suffix">Litre</span>
+            </div>
+            <div class="field-hint" id="literHint">Standart su hacmi (L)</div>
+          </div>
+
+          <div class="chip-row" id="literChips" aria-label="Hızlı litre seçimi">
+            <!-- Rendered by app.js -->
+          </div>
+        </div>
+
+        <!-- 3. Pressure (Bar) OR CO2 Weight -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="step-badge">3</span>
+              <h2 class="card-title" id="pressureCardTitle">Basınç Bilgileri (bar)</h2>
+            </div>
+            <!-- Toggle shown only for CO2 -->
+            <div class="segmented segmented-sm" id="co2ModeToggle" hidden>
+              <button type="button" class="seg-btn active" data-co2-mode="weight">Ağırlık (kg)</button>
+              <button type="button" class="seg-btn" data-co2-mode="pressure">Gaz Fazı (bar)</button>
+            </div>
+          </div>
+
+          <!-- Standard Compressed Gas Pressure Inputs -->
+          <div id="compressedPressureGroup">
+            <div class="sub-field">
+              <div class="label-line">
+                <label for="currentBar" class="field-label">Mevcut Tüp Basıncı</label>
+                <span class="field-sub" id="nominalMaxLabel">Dolu basınç: 200 bar</span>
+              </div>
+              <div class="input-with-unit">
+                <input type="number" id="currentBar" class="num-input num-input-lg" value="150" min="0" max="350" step="1" inputmode="decimal" />
+                <span class="unit-suffix">bar</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="currentBarSlider" class="range-slider" min="0" max="300" step="5" value="150" aria-label="Mevcut tüp basıncı kaydırıcı" />
+                <div class="slider-ticks">
+                  <span>0</span>
+                  <span>50</span>
+                  <span>100</span>
+                  <span>150</span>
+                  <span>200</span>
+                  <span>250</span>
+                  <span>300 bar</span>
+                </div>
+              </div>
+              <div class="chip-row" id="pressureChips">
+                <button type="button" class="chip" data-bar="50">50 bar</button>
+                <button type="button" class="chip" data-bar="100">100 bar</button>
+                <button type="button" class="chip" data-bar="150">150 bar</button>
+                <button type="button" class="chip" data-bar="200">200 bar</button>
+                <button type="button" class="chip" data-bar="300">300 bar</button>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="sub-field">
+              <div class="label-line">
+                <label for="reserveBar" class="field-label">
+                  Emniyet / Rezerv Basıncı
+                  <span class="tooltip-dot" tabindex="0" data-tooltip="Tüpü tamamen sıfırlamadan önce bırakmak istediğiniz güvenlik basıncı. 0 bar yaparsanız teorik tam bitiş süresi hesaplanır.">?</span>
+                </label>
+                <span class="field-sub">Minimum bırakılacak basınç</span>
+              </div>
+              <div class="reserve-row">
+                <div class="input-with-unit input-compact">
+                  <input type="number" id="reserveBar" class="num-input" value="20" min="0" max="150" step="5" inputmode="decimal" />
+                  <span class="unit-suffix">bar</span>
+                </div>
+                <div class="chip-row chip-row-inline" id="reserveChips">
+                  <button type="button" class="chip" data-reserve="0">0 bar</button>
+                  <button type="button" class="chip" data-reserve="10">10 bar</button>
+                  <button type="button" class="chip" data-reserve="20">20 bar</button>
+                  <button type="button" class="chip" data-reserve="50">50 bar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CO2 Weight Mode Inputs -->
+          <div id="co2WeightGroup" hidden>
+            <div class="sub-field">
+              <div class="label-line">
+                <label for="co2WeightKg" class="field-label">Kalan Net CO₂ Ağırlığı</label>
+                <span class="field-sub" id="co2MaxWeightLabel">Tahmini tam dolum: 7,5 kg</span>
+              </div>
+              <div class="input-with-unit">
+                <input type="number" id="co2WeightKg" class="num-input num-input-lg" value="7.5" min="0" max="200" step="0.1" inputmode="decimal" />
+                <span class="unit-suffix">kg</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="co2FillSlider" class="range-slider" min="0" max="100" step="5" value="100" aria-label="CO2 doluluk yüzdesi" />
+                <div class="slider-ticks">
+                  <span>%0</span>
+                  <span>%25</span>
+                  <span>%50</span>
+                  <span>%75</span>
+                  <span>%100 Dolu</span>
+                </div>
+              </div>
+              <div class="chip-row" id="co2FillChips">
+                <button type="button" class="chip" data-co2-pct="25">%25 Dolu</button>
+                <button type="button" class="chip" data-co2-pct="50">%50 Dolu</button>
+                <button type="button" class="chip" data-co2-pct="75">%75 Dolu</button>
+                <button type="button" class="chip" data-co2-pct="100">%100 Dolu</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCUBA Depth Input (Only visible for SCUBA) -->
+          <div id="scubaDepthGroup" hidden>
+            <div class="divider"></div>
+            <div class="sub-field">
+              <div class="label-line">
+                <label for="divingDepth" class="field-label">Ortalama Dalış Derinliği</label>
+                <span class="field-sub mono" id="ambientBarLabel">Ortam basıncı: 2,0 bar (ATA)</span>
+              </div>
+              <div class="input-with-unit input-compact-wide">
+                <input type="number" id="divingDepth" class="num-input" value="10" min="0" max="60" step="1" inputmode="decimal" />
+                <span class="unit-suffix">metre</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="divingDepthSlider" class="range-slider" min="0" max="40" step="1" value="10" aria-label="Dalış derinliği metre" />
+                <div class="slider-ticks">
+                  <span>0 m (Yüzey)</span>
+                  <span>10 m</span>
+                  <span>20 m</span>
+                  <span>30 m</span>
+                  <span>40 m</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Usage / Consumption Rate -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="step-badge">4</span>
+              <h2 class="card-title">Kullanım / Tüketim Hızı</h2>
+            </div>
+            <div class="segmented" id="rateUnitToggle" role="tablist" aria-label="Tüketim birimi">
+              <button type="button" class="seg-btn active" data-unit="lpm" role="tab" aria-selected="true">L/dk</button>
+              <button type="button" class="seg-btn" data-unit="bar_h" role="tab" aria-selected="false">bar/sa</button>
+              <button type="button" class="seg-btn" data-unit="bar_m" role="tab" aria-selected="false">bar/dk</button>
+            </div>
+          </div>
+
+          <div class="sub-field">
+            <div class="label-line">
+              <label for="flowRate" class="field-label" id="flowRateLabel">Akış Debisi (Litre / Dakika)</label>
+              <span class="field-sub" id="flowRateHint">Debimetreden okunan değer</span>
+            </div>
+            <div class="input-with-unit">
+              <input type="number" id="flowRate" class="num-input num-input-lg" value="4" min="0.1" max="500" step="0.5" inputmode="decimal" />
+              <span class="unit-suffix" id="flowRateUnitSuffix">L/dk</span>
+            </div>
+            <div class="slider-wrap">
+              <input type="range" id="flowRateSlider" class="range-slider" min="0.5" max="30" step="0.5" value="4" aria-label="Tüketim hızı kaydırıcı" />
+            </div>
+            <div class="chip-row" id="flowPresets" aria-label="Örnek tüketim değerleri">
+              <!-- Rendered by app.js -->
+            </div>
+          </div>
+
+          <!-- Advanced Physics Toggle -->
+          <div class="advanced-bar" id="advancedBar">
+            <label class="toggle-switch">
+              <input type="checkbox" id="useRealGasZ" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="toggle-text">
+                Gerçek Gaz (Z) Düzeltmesi
+                <span class="tooltip-dot" tabindex="0" data-tooltip="Yüksek basınçta gazlar ideal gaz yasasından sapar (NIST sıkıştırılabilirlik faktörü Z). Kapalıyken standart Boyle-Mariotte formülü kullanılır.">?</span>
+              </span>
+            </label>
+            <span class="z-badge mono" id="zFactorBadge">Standart (Z = 1,00)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: LIVE TELEMETRY & RESULTS -->
+      <section class="panel result-panel" aria-label="Hesaplama Sonuçları">
+        <!-- Hero Duration Card -->
+        <div class="card hero-card" id="heroCard">
+          <div class="hero-top">
+            <div class="hero-gas-pill">
+              <span class="gas-dot-lg" id="heroGasDot"></span>
+              <span id="heroGasTitle">Medikal Oksijen (O₂)</span>
+              <span class="hero-qty-badge" id="heroQtyBadge" hidden>×2</span>
+            </div>
+            <span class="status-pill status-ok" id="statusPill">Yeterli Seviye</span>
+          </div>
+
+          <div class="hero-main" aria-live="polite" aria-atomic="true">
+            <div class="hero-eyebrow" id="heroEyebrow">Kalan Kullanım Süresi (Emniyet Rezervi Hariç)</div>
+            <div class="hero-duration mono" id="heroDuration">5 sa 25 dk</div>
+            <div class="hero-subline" id="heroSubline">
+              Toplam <strong>325 dk</strong> · 0 bar'a tam bitiş: <strong>6 sa 15 dk</strong>
+            </div>
+          </div>
+
+          <!-- Estimated Finish Time Banner -->
+          <div class="finish-banner" id="finishBanner">
+            <div class="finish-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <div class="finish-copy">
+              <span class="finish-label">Şimdi başlanırsa tahmini bitiş:</span>
+              <strong class="finish-time" id="finishTimeText">Bugün 21:45</strong>
+            </div>
+          </div>
+
+          <!-- Warning alert when pressure <= reserve or invalid -->
+          <div class="alert-box" id="warningBox" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <span id="warningText"></span>
+          </div>
+
+          <!-- Visual Instrument Area: Cylinder + Manometer -->
+          <div class="instruments-grid">
+            <!-- Cylinder Visualization -->
+            <div class="instrument-box">
+              <div class="instrument-label">Tüp Doluluk Görünümü</div>
+              <div class="cylinder-stage">
+                <svg class="cylinder-svg" viewBox="0 0 120 220" role="img" aria-label="Tüp doluluk göstergesi">
+                  <defs>
+                    <clipPath id="tankBodyClip">
+                      <path d="M30 74 C30 56 42 46 60 46 C78 46 90 56 90 74 L90 198 C90 205 84 210 77 210 L43 210 C36 210 30 205 30 198 Z" />
+                    </clipPath>
+                    <linearGradient id="tankSheen" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#000000" stop-opacity="0.16" />
+                      <stop offset="28%" stop-color="#ffffff" stop-opacity="0.28" />
+                      <stop offset="52%" stop-color="#ffffff" stop-opacity="0.06" />
+                      <stop offset="100%" stop-color="#000000" stop-opacity="0.22" />
+                    </linearGradient>
+                    <linearGradient id="gasFillGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" id="fillGradTop" stop-color="#38BDF8" />
+                      <stop offset="100%" id="fillGradBot" stop-color="#0284C7" />
+                    </linearGradient>
+                  </defs>
+
+                  <!-- Valve Assembly -->
+                  <rect x="52" y="24" width="16" height="16" rx="2" fill="#B48A3E" />
+                  <rect x="44" y="14" width="32" height="7" rx="3.5" fill="#475569" />
+                  <rect x="57" y="21" width="6" height="5" fill="#94A3B8" />
+                  <rect x="68" y="28" width="10" height="6" rx="1.5" fill="#9A722B" />
+                  <!-- Neck ring -->
+                  <rect x="48" y="39" width="24" height="8" rx="2" fill="#64748B" />
+
+                  <!-- Base Cylinder Shell -->
+                  <path d="M30 74 C30 56 42 46 60 46 C78 46 90 56 90 74 L90 198 C90 205 84 210 77 210 L43 210 C36 210 30 205 30 198 Z" class="tank-shell-bg" />
+
+                  <!-- Gas Fill Level (clipped to body) -->
+                  <g clip-path="url(#tankBodyClip)">
+                    <!-- Animated fill rect: y ranges from 210 (0%) to 78 (100%) -->
+                    <rect id="tankFillRect" x="28" y="110" width="64" height="102" fill="url(#gasFillGrad)" class="tank-fill-rect" />
+                    <!-- Subtle surface highlight line -->
+                    <rect id="tankMeniscus" x="28" y="110" width="64" height="3" fill="#ffffff" opacity="0.55" class="tank-fill-rect" />
+
+                    <!-- Reserve threshold dashed line -->
+                    <line id="tankReserveLine" x1="30" y1="195" x2="90" y2="195" stroke="#EF4444" stroke-width="1.6" stroke-dasharray="4 3" />
+
+                    <!-- TS EN 1089-3 Shoulder Color Band -->
+                    <path id="tankShoulder" d="M28 44 H92 V78 H28 Z" fill="#F8FAFC" />
+                    <!-- Optional black stripes for Breathing Air (SCUBA/SCBA) -->
+                    <g id="tankShoulderStripes" opacity="0">
+                      <rect x="44" y="44" width="16" height="34" fill="#1E293B" />
+                      <rect x="76" y="44" width="16" height="34" fill="#1E293B" />
+                    </g>
+                    <line x1="28" y1="78" x2="92" y2="78" stroke="rgba(15,23,42,0.18)" stroke-width="1.2" />
+
+                    <!-- Metallic Cylindrical Sheen Overlay -->
+                    <rect x="28" y="44" width="64" height="168" fill="url(#tankSheen)" />
+                  </g>
+
+                  <!-- Outer Cylinder Contour -->
+                  <path d="M30 74 C30 56 42 46 60 46 C78 46 90 56 90 74 L90 198 C90 205 84 210 77 210 L43 210 C36 210 30 205 30 198 Z" fill="none" class="tank-outline" stroke-width="2" />
+
+                  <!-- Formula Badge on Tank -->
+                  <rect x="41" y="124" width="38" height="22" rx="5" fill="rgba(15, 23, 42, 0.72)" />
+                  <text id="tankFormulaText" x="60" y="139" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">O₂</text>
+                </svg>
+
+                <div class="cylinder-stats">
+                  <div class="fill-pct mono" id="fillPctText">%75</div>
+                  <div class="fill-sub" id="fillSubText">150 / 200 bar</div>
+                  <div class="shoulder-note">
+                    <span class="shoulder-swatch" id="shoulderSwatch"></span>
+                    <span id="shoulderColorName">Omuz: Beyaz</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Manometer Gauge Visualization -->
+            <div class="instrument-box">
+              <div class="instrument-label" id="gaugeTitle">Manometre (0 – 300 bar)</div>
+              <div class="gauge-stage">
+                <svg class="gauge-svg" viewBox="0 0 200 135" role="img" aria-label="Basınç manometresi">
+                  <!-- Outer dial arc background -->
+                  <path d="M 24 112 A 76 76 0 1 1 176 112" fill="none" class="gauge-track" stroke-width="13" stroke-linecap="round" />
+                  <!-- Red zone -->
+                  <path id="gaugeDangerArc" d="M 24 112 A 76 76 0 0 1 43 56" fill="none" stroke="#EF4444" stroke-width="13" stroke-linecap="butt" opacity="0.85" />
+                  <!-- Active Pressure Arc -->
+                  <path id="gaugeValueArc" d="M 24 112 A 76 76 0 0 1 100 36" fill="none" stroke="#0284C7" stroke-width="13" stroke-linecap="round" />
+
+                  <!-- Dial Labels -->
+                  <text x="16" y="128" class="gauge-tick-text" text-anchor="start">0</text>
+                  <text x="27" y="52" class="gauge-tick-text" text-anchor="middle" id="gaugeQ1Tick">75</text>
+                  <text x="100" y="24" class="gauge-tick-text" text-anchor="middle" id="gaugeMidTick">150</text>
+                  <text x="173" y="52" class="gauge-tick-text" text-anchor="middle" id="gaugeQ3Tick">225</text>
+                  <text x="184" y="128" class="gauge-tick-text" text-anchor="end" id="gaugeMaxTick">300</text>
+
+                  <!-- Needle pivoted at (100, 112) -->
+                  <g id="gaugeNeedleGroup" transform="rotate(0 100 112)">
+                    <polygon points="97,112 103,112 100.8,44 99.2,44" class="gauge-needle" />
+                    <circle cx="100" cy="112" r="7.5" class="gauge-hub" />
+                    <circle cx="100" cy="112" r="3" fill="#ffffff" />
+                  </g>
+                </svg>
+                <div class="gauge-readout">
+                  <span class="gauge-num mono" id="gaugeReadoutNum">150</span>
+                  <span class="gauge-unit" id="gaugeReadoutUnit">bar</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Key Metrics -->
+          <div class="kpi-grid">
+            <div class="kpi-tile">
+              <span class="kpi-label">Kullanılabilir Gaz</span>
+              <strong class="kpi-val mono" id="kpiUsableGas">1.300 L</strong>
+              <span class="kpi-sub mono" id="kpiUsableM3">1,30 m³</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Toplam Gaz (0 bar)</span>
+              <strong class="kpi-val mono" id="kpiTotalGas">1.500 L</strong>
+              <span class="kpi-sub mono" id="kpiTotalM3">1,50 m³</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Efektif Tüketim</span>
+              <strong class="kpi-val mono" id="kpiFlowLpm">4,0 L/dk</strong>
+              <span class="kpi-sub mono" id="kpiBarDrop">0,40 bar/dk</span>
+            </div>
+          </div>
+
+          <!-- Depletion Milestones -->
+          <div class="timeline-block" id="timelineBlock">
+            <div class="timeline-header">
+              <span class="section-mini-title">Basınç Düşüş Aşamaları</span>
+              <span class="timeline-rate mono" id="timelineRateBadge">Saatte ~24 bar düşüş</span>
+            </div>
+            <div class="milestone-track" id="milestoneTrack">
+              <!-- Rendered by app.js -->
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="hero-footer-actions">
+            <button type="button" class="btn-primary" id="btnSaveScenario">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
+              </svg>
+              Karşılaştırmaya Ekle
+            </button>
+            <button type="button" class="btn-secondary" id="btnPrint">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+              Yazdır
+            </button>
+          </div>
+        </div>
+
+        <!-- What-If Consumption Comparison Card -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title-sm">Farklı Tüketim Hızlarında Ne Kadar Gider?</h3>
+            <span class="field-sub">Tıklayarak hızı uygula</span>
+          </div>
+          <div class="whatif-list" id="whatIfList">
+            <!-- Rendered by app.js -->
+          </div>
+        </div>
+
+        <!-- Transparent Formula & Safety Note Card -->
+        <div class="card formula-card">
+          <div class="card-header">
+            <h3 class="card-title-sm">Hesaplama Formülü &amp; Detay</h3>
+            <span class="mono formula-tag" id="formulaMethodTag">Boyle-Mariotte</span>
+          </div>
+          <div class="formula-box mono" id="formulaBox">
+            10 L × (150 - 20) bar ÷ 4 L/dk = 325 dk
+          </div>
+          <p class="safety-note" id="safetyNote">
+            Hesaplama yaklaşık mühendislik değeridir. Ortam sıcaklığı değişimi, kaçaklar ve regülatör performansı gerçek süreyi etkileyebilir; kritik tıbbi ve dalış uygulamalarında manometreyi düzenli kontrol edin.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Saved Scenarios Comparison Drawer -->
+    <section class="saved-section" id="savedSection" hidden aria-label="Kaydedilen Karşılaştırmalar">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Karşılaştırma Listesi</h2>
+            <span class="field-sub" id="savedCountText">0 kayıt</span>
+          </div>
+          <button type="button" class="btn-ghost-danger" id="btnClearSaved">Tümünü Temizle</button>
+        </div>
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Tüp / Gaz</th>
+                <th>Hacim</th>
+                <th>Basınç / Dolum</th>
+                <th>Tüketim</th>
+                <th>Kullanılabilir Gaz</th>
+                <th>Kalan Süre</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="savedTableBody">
+              <!-- Rendered by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <p>TS EN 1089-3 gaz tüpü renk kodlaması ve standart basınçlı gaz yasaları esas alınarak hazırlanmıştır.</p>
+    </footer>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
