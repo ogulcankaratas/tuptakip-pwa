@@ -1,0 +1,45 @@
+workflows:
+  ios-testflight:
+    name: TüpTakip iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: tuptakip-asc
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: app.tuptakip.ios
+      xcode: latest
+      vars:
+        XCODE_PROJECT: "ios/TupTakip.xcodeproj"
+        XCODE_SCHEME: "TupTakip"
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+
+      - name: Generate Xcode project and set build number
+        script: |
+          cd ios
+          BUILD_NUM="${PROJECT_BUILD_NUMBER:-1}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUM}" Support/Info.plist
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/" project.yml
+          xcodegen generate
+
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles --project "$XCODE_PROJECT"
+
+      - name: Build ipa for distribution
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
