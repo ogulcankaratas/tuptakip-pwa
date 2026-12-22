@@ -11,7 +11,7 @@ on:
 jobs:
   upload-testflight:
     name: Build, Cloud Sign & Upload to TestFlight
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -31,6 +31,8 @@ jobs:
           done
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: brew install xcodegen
 
       - name: Generate Xcode Project from ios/project.yml
