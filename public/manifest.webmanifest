@@ -1,11 +1,11 @@
 {
-  "name": "TüpTakip — Gaz Tüpü Tüketim ve Envanter Platformu",
-  "short_name": "TüpTakip",
+  "name": "TüpTakip Mobil — Gaz Tüpü, Fiş ve İrsaliye Platformu",
+  "short_name": "TüpTakip Mobil",
   "description": "Medikal ve endüstriyel gaz tüpleri için QR kod tabanlı canlı sanal geri sayım, kantar ölçüm ve envanter takip platformu.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0284c7",
+  "background_color": "#F4F4F5",
+  "theme_color": "#D82C0D",
   "lang": "tr",
   "orientation": "portrait-primary",
   "icons": [

@@ -1,0 +1,887 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Barcode,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Phone,
+  Plus,
+  PlusCircle,
+  Printer,
+  Save,
+  Search,
+  Trash2,
+  User,
+  X
+} from 'lucide-react';
+import { MobileHeader } from '../components/MobileHeader';
+import { GasBadge } from '../components/GasBadge';
+import { OpticalScannerModal, OpticalScanResultPayload } from '../components/OpticalScannerModal';
+import { useCylinders } from '../store/CylinderContext';
+import { useField } from '../store/FieldContext';
+import { computeLiveTelemetry, formatTR } from '../lib/physics';
+import { Cylinder, OpticalFormatLabel } from '../types/cylinder';
+import {
+  Customer,
+  DOCUMENT_TYPE_META,
+  FieldDocumentDirection,
+  FieldDocumentItem,
+  FieldDocumentType,
+  FieldFilterCondition
+} from '../types/field';
+
+function buildItemFromCylinder(
+  cyl: Cylinder,
+  direction: FieldDocumentDirection,
+  scanFormat?: OpticalFormatLabel
+): FieldDocumentItem {
+  const telemetry = computeLiveTelemetry(cyl);
+  const condition: 'Dolu' | 'Boş' =
+    cyl.status === 'Boş' || telemetry.isDepleted ? 'Boş' : 'Dolu';
+  const readingSummary =
+    cyl.category === 'compressed'
+      ? `${formatTR(telemetry.estimatedPressureBar ?? 0, 0)} bar • %${Math.round(telemetry.fillPercent)}`
+      : `Net ${formatTR(telemetry.liveNetWeightKg ?? 0, 1)} kg • %${Math.round(telemetry.fillPercent)}`;
+
+  return {
+    qr_code: cyl.qr_code,
+    gas_type: cyl.gas_type,
+    water_volume_liters: cyl.water_volume_liters,
+    direction,
+    condition,
+    fill_percent: Math.round(telemetry.fillPercent),
+    reading_summary: readingSummary,
+    has_anomaly: Boolean(cyl.has_anomaly),
+    scan_format: scanFormat ?? cyl.last_scan_format
+  };
+}
+
+export const DocumentFormPage: React.FC = () => {
+  const { docType } = useParams<{ docType: string }>();
+  const navigate = useNavigate();
+
+  const { cylinders, getByQr, recordOpticalScan, pushToast } = useCylinders();
+  const { customers, documents, operatorProfile, addCustomer, saveFieldDocument } = useField();
+
+  const resolvedType: FieldDocumentType =
+    docType && docType in DOCUMENT_TYPE_META ? (docType as FieldDocumentType) : 'teslim';
+  const meta = DOCUMENT_TYPE_META[resolvedType];
+
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [items, setItems] = useState<FieldDocumentItem[]>([]);
+  const [activeTab, setActiveTab] = useState<FieldDocumentDirection>('verilen');
+  const [conditionFilter, setConditionFilter] = useState<FieldFilterCondition>('Tümü');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Modallar
+  const [showCustomerPicker, setShowCustomerPicker] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
+  const [newCustCode, setNewCustCode] = useState('');
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustCat, setNewCustCat] = useState<Customer['category']>('Endüstriyel');
+  const [newCustCity, setNewCustCity] = useState('İstanbul');
+  const [newCustPhone, setNewCustPhone] = useState('');
+
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [showCylinderPicker, setShowCylinderPicker] = useState(false);
+  const [cylSearch, setCylSearch] = useState('');
+  const [showScanner, setShowScanner] = useState(false);
+
+  const verilenCount = useMemo(
+    () => items.filter((i) => i.direction === 'verilen').length,
+    [items]
+  );
+  const alinanCount = useMemo(
+    () => items.filter((i) => i.direction === 'alinan').length,
+    [items]
+  );
+
+  const visibleItems = useMemo(
+    () =>
+      items.filter((i) => {
+        if (i.direction !== activeTab) return false;
+        if (conditionFilter !== 'Tümü' && i.condition !== conditionFilter) return false;
+        return true;
+      }),
+    [items, activeTab, conditionFilter]
+  );
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.code.toLocaleLowerCase('tr-TR').includes(q) ||
+        c.name.toLocaleLowerCase('tr-TR').includes(q) ||
+        c.city.toLocaleLowerCase('tr-TR').includes(q)
+    );
+  }, [customers, customerSearch]);
+
+  const pickerCylinders = useMemo(() => {
+    const q = cylSearch.trim().toLocaleLowerCase('tr-TR');
+    return cylinders.filter((c) => {
+      if (conditionFilter === 'Dolu' && c.status === 'Boş') return false;
+      if (conditionFilter === 'Boş' && c.status !== 'Boş') return false;
+      if (!q) return true;
+      return (
+        c.qr_code.toLocaleLowerCase('tr-TR').includes(q) ||
+        c.gas_type.toLocaleLowerCase('tr-TR').includes(q) ||
+        c.location.toLocaleLowerCase('tr-TR').includes(q)
+      );
+    });
+  }, [cylinders, conditionFilter, cylSearch]);
+
+  const addCylinderToList = (
+    cyl: Cylinder,
+    direction: FieldDocumentDirection = activeTab,
+    scanFormat?: OpticalFormatLabel
+  ): { ok: boolean; message: string } => {
+    const alreadyExists = items.some(
+      (i) => i.qr_code === cyl.qr_code && i.direction === direction
+    );
+    if (alreadyExists) {
+      return {
+        ok: false,
+        message: `${cyl.qr_code} zaten ${direction === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde.`
+      };
+    }
+
+    const item = buildItemFromCylinder(cyl, direction, scanFormat);
+    // ALINAN sekmesinde kullanıcı iade boş tüp alıyorsa ve filtre Boş ise koşulu Boş işaretle
+    if (direction === 'alinan' && conditionFilter === 'Boş') {
+      item.condition = 'Boş';
+    }
+
+    setItems((prev) => [item, ...prev]);
+
+    if (direction === 'verilen' && (item.condition === 'Boş' || item.has_anomaly)) {
+      pushToast({
+        tone: 'warning',
+        title: `Dikkat: ${cyl.qr_code}`,
+        description: item.has_anomaly
+          ? 'Bu tüpte Sızıntı Şüphesi uyarısı var! Teslim öncesi kontrol edin.'
+          : 'Bu tüp BOŞ görünüyor! Verilen listesinde olduğundan emin olun.'
+      });
+    }
+
+    return {
+      ok: true,
+      message: `${cyl.qr_code} (${cyl.gas_type}) → ${direction === 'verilen' ? 'VERİLEN' : 'ALINAN'} eklendi`
+    };
+  };
+
+  const handleOpticalScan = (payload: OpticalScanResultPayload) => {
+    const found = getByQr(payload.normalizedCode) ?? getByQr(payload.raw_qr_value);
+    if (!found) {
+      return {
+        ok: false,
+        message: `${payload.normalizedCode} kayıtlı değil — önce Tüp Kartı Oluşturma'dan ekleyin.`
+      };
+    }
+    recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
+    return addCylinderToList(found, activeTab, payload.formatLabel);
+  };
+
+  const toggleItemCondition = (qrCode: string, direction: FieldDocumentDirection) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.qr_code === qrCode && item.direction === direction
+          ? { ...item, condition: item.condition === 'Dolu' ? 'Boş' : 'Dolu' }
+          : item
+      )
+    );
+  };
+
+  const removeItem = (qrCode: string, direction: FieldDocumentDirection) => {
+    setItems((prev) =>
+      prev.filter((i) => !(i.qr_code === qrCode && i.direction === direction))
+    );
+  };
+
+  const handleSave = async () => {
+    if (!selectedCustomer) {
+      pushToast({
+        tone: 'warning',
+        title: 'Müşteri Seçilmedi',
+        description: 'Kaydetmek için önce üstten bir müşteri seçin.'
+      });
+      setShowCustomerPicker(true);
+      return;
+    }
+    if (items.length === 0) {
+      pushToast({
+        tone: 'warning',
+        title: 'Tüp Eklenmedi',
+        description: 'EKLE veya BARKOD ile en az bir tüp ekleyin.'
+      });
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveFieldDocument({
+        doc_type: resolvedType,
+        customer_id: selectedCustomer.id,
+        customer_code: selectedCustomer.code,
+        customer_name: selectedCustomer.name,
+        items,
+        notes: notes.trim() || undefined
+      });
+      navigate(`/evrak/${resolvedType}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const customerDocs = useMemo(() => {
+    if (!selectedCustomer) return [];
+    return documents.filter((d) => d.customer_code === selectedCustomer.code).slice(0, 6);
+  }, [documents, selectedCustomer]);
+
+  const customerCylinders = useMemo(() => {
+    if (!selectedCustomer) return [];
+    const key = selectedCustomer.code.toUpperCase();
+    return cylinders.filter((c) => c.location.toUpperCase().includes(key));
+  }, [cylinders, selectedCustomer]);
+
+  return (
+    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+      <MobileHeader title={meta.formTitle} backTo={`/evrak/${resolvedType}`} />
+
+      {/* Müşteri Seçiniz Kutusu (Screenshots 3 & 6) */}
+      <div className="no-print bg-white p-1.5 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setShowCustomerPicker(true)}
+          className="w-full min-h-[62px] px-3.5 py-2.5 text-left bg-[#F3D5B5] hover:bg-[#ECC9A3] border border-stone-500 rounded-[2px] flex items-center justify-between gap-2 transition active:brightness-95"
+        >
+          <div className="min-w-0">
+            {selectedCustomer ? (
+              <>
+                <div className="text-[11px] font-mono font-extrabold text-stone-700">
+                  {selectedCustomer.code} • {selectedCustomer.city}
+                </div>
+                <div className="text-[15px] font-extrabold text-stone-950 truncate">
+                  {selectedCustomer.name}
+                </div>
+              </>
+            ) : (
+              <span className="text-[17px] font-semibold text-stone-900">Müşteri seçiniz...</span>
+            )}
+          </div>
+          <Search className="w-5 h-5 text-stone-700 shrink-0" />
+        </button>
+      </div>
+
+      {/* 5'li Turuncu İşlem Araç Çubuğu: HESAP | EKLE | BARKOD | YAZDIR | KAYDET */}
+      <div className="no-print grid grid-cols-5 bg-[#F56A18] text-white select-none">
+        <button
+          type="button"
+          onClick={() => {
+            if (!selectedCustomer) {
+              setShowCustomerPicker(true);
+            } else {
+              setShowAccountModal(true);
+            }
+          }}
+          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
+        >
+          <User className="w-7 h-7 fill-white stroke-white" />
+          <span className="text-[10.5px] font-bold tracking-wide">HESAP</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowCylinderPicker(true)}
+          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
+        >
+          <PlusCircle className="w-7 h-7 fill-white text-[#F56A18]" />
+          <span className="text-[10.5px] font-bold tracking-wide">EKLE</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowScanner(true)}
+          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
+        >
+          <Barcode className="w-7 h-7" />
+          <span className="text-[10.5px] font-bold tracking-wide">BARKOD</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#EC4D10] hover:brightness-105 active:brightness-90 border-r border-white/10"
+        >
+          <Printer className="w-7 h-7" />
+          <span className="text-[10.5px] font-bold tracking-wide">YAZDIR</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#E53E08] hover:brightness-105 active:brightness-90 disabled:opacity-60"
+        >
+          <Save className="w-7 h-7" />
+          <span className="text-[10.5px] font-bold tracking-wide">
+            {saving ? '...' : 'KAYDET'}
+          </span>
+        </button>
+      </div>
+
+      {/* Sayaç Şeridi (Verilen: X | Alınan: Y) */}
+      <div className="no-print bg-[#EA510E] text-white px-4 py-1.5 flex items-center justify-between text-[13px] font-bold border-t border-white/15">
+        <span>Plaka: {operatorProfile.vehicle_plate}</span>
+        <div className="flex items-center gap-3">
+          <span>Verilen: {verilenCount}</span>
+          <span className="opacity-60">|</span>
+          <span>Alınan: {alinanCount}</span>
+        </div>
+      </div>
+
+      {/* Radyo Filtre Şeridi: Tümü / Dolu / Boş (Screenshots 3 & 6) */}
+      <div className="no-print bg-[#FA8C16] px-4 py-2.5 flex items-center gap-6 text-[14px] font-semibold text-slate-950">
+        {(['Tümü', 'Dolu', 'Boş'] as FieldFilterCondition[]).map((cond) => {
+          const checked = conditionFilter === cond;
+          return (
+            <button
+              key={cond}
+              type="button"
+              onClick={() => setConditionFilter(cond)}
+              className="inline-flex items-center gap-2 focus:outline-none"
+            >
+              <span
+                className={`w-5 h-5 rounded-full border-2 grid place-items-center transition ${
+                  checked ? 'border-sky-600 bg-sky-100' : 'border-slate-900/75 bg-transparent'
+                }`}
+              >
+                {checked && <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />}
+              </span>
+              <span>{cond}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* VERİLEN | ALINAN Sekmeleri */}
+      <div className="no-print grid grid-cols-2 bg-[#F06418] text-white font-bold text-[13px] tracking-wider">
+        <button
+          type="button"
+          onClick={() => setActiveTab('verilen')}
+          className={`py-3 text-center transition border-t-[3px] ${
+            activeTab === 'verilen'
+              ? 'bg-[#E5370B] border-yellow-300 text-white'
+              : 'bg-[#F06418] border-transparent text-orange-100'
+          }`}
+        >
+          {meta.verilenLabel} ({verilenCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('alinan')}
+          className={`py-3 text-center transition border-t-[3px] ${
+            activeTab === 'alinan'
+              ? 'bg-[#E5370B] border-yellow-300 text-white'
+              : 'bg-[#F06418] border-transparent text-orange-100'
+          }`}
+        >
+          {meta.alinanLabel} ({alinanCount})
+        </button>
+      </div>
+
+      {/* Kalem Listesi */}
+      <div className="no-print flex-1 p-3 space-y-2.5">
+        {visibleItems.length === 0 ? (
+          <div className="py-10 text-center space-y-2 text-slate-500">
+            <p className="text-xs font-bold">
+              {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde henüz tüp yok
+            </p>
+            <p className="text-[11px] max-w-xs mx-auto">
+              Yukarıdaki <strong>BARKOD</strong> butonuyla QR / Data Matrix / barkod okutun veya{' '}
+              <strong>EKLE</strong> ile stoktan seçin.
+            </p>
+          </div>
+        ) : (
+          visibleItems.map((item) => {
+            const safetyWarning =
+              item.direction === 'verilen' && (item.has_anomaly || item.condition === 'Boş');
+            return (
+              <div
+                key={`${item.qr_code}-${item.direction}`}
+                className={`rounded-xl border p-3 bg-white shadow-2xs space-y-2 ${
+                  safetyWarning ? 'border-red-400 bg-red-50/40' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <GasBadge gasType={item.gas_type} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono font-extrabold text-xs text-slate-900">
+                          {item.qr_code}
+                        </span>
+                        <span className="text-[10.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {item.water_volume_liters} L
+                        </span>
+                        {item.scan_format && (
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">
+                            {item.scan_format}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                        {item.gas_type} • <strong>{item.reading_summary}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleItemCondition(item.qr_code, item.direction)}
+                      title="Dolu / Boş durumunu değiştir"
+                      className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border ${
+                        item.condition === 'Dolu'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-amber-50 border-amber-300 text-amber-800'
+                      }`}
+                    >
+                      {item.condition}
+                    </button>
+                    <Link
+                      to={`/t/${encodeURIComponent(item.qr_code)}`}
+                      className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:text-[#F05A14]"
+                      title="Tüp Detay & Fizik Kartı"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.qr_code, item.direction)}
+                      className="p-1.5 rounded-lg bg-red-50 text-red-600"
+                      aria-label="Kaldır"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {safetyWarning && (
+                  <div className="rounded-lg bg-red-100 border border-red-200 px-2.5 py-1.5 text-[11px] font-bold text-red-800 flex items-center gap-1.5">
+                    {item.has_anomaly ? (
+                      <>
+                        <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sızıntı uyarılı tüp — müşteriye vermeden kontrol edin!</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Boş tüp VERİLEN sekmesinde — gerekirse ALINAN sekmesine ekleyin.</span>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+
+        {/* Evrak Notu */}
+        <div className="pt-2">
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="İsteğe bağlı teslimat / şantiye notu..."
+            className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#F05A14] outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Yazdırma Görünümü (Print CSS ile YAZDIR butonunda çıkar) */}
+      <div className="hidden print-only receipt-print-sheet p-4 space-y-3 text-slate-900">
+        <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-start">
+          <div>
+            <h2 className="text-lg font-extrabold">TüpTakip Mobil — {meta.formTitle}</h2>
+            <p className="text-xs">
+              Operatör: {operatorProfile.name} - {operatorProfile.branch} | Plaka:{' '}
+              {operatorProfile.vehicle_plate}
+            </p>
+          </div>
+          <div className="text-right text-xs">
+            <div>Tarih: {new Date().toLocaleString('tr-TR')}</div>
+            <div>
+              Verilen: {verilenCount} / Alınan: {alinanCount}
+            </div>
+          </div>
+        </div>
+        <div className="text-sm font-bold">
+          Cari: {selectedCustomer ? `${selectedCustomer.code} - ${selectedCustomer.name}` : 'Seçilmedi'}
+        </div>
+        <table className="w-full text-xs border-collapse border border-slate-400">
+          <thead>
+            <tr className="bg-slate-100">
+              <th className="border border-slate-400 p-1.5 text-left">Yön</th>
+              <th className="border border-slate-400 p-1.5 text-left">Tüp Kodu</th>
+              <th className="border border-slate-400 p-1.5 text-left">Gaz Türü</th>
+              <th className="border border-slate-400 p-1.5 text-left">Durum / Ölçüm</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i, idx) => (
+              <tr key={`${i.qr_code}-${idx}`}>
+                <td className="border border-slate-400 p-1.5 font-bold">
+                  {i.direction === 'verilen' ? 'VERİLEN' : 'ALINAN'}
+                </td>
+                <td className="border border-slate-400 p-1.5 font-mono">{i.qr_code}</td>
+                <td className="border border-slate-400 p-1.5">
+                  {i.gas_type} ({i.water_volume_liters} L)
+                </td>
+                <td className="border border-slate-400 p-1.5">
+                  {i.condition} — {i.reading_summary}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* 1. Müşteri Seçici Modalı */}
+      {showCustomerPicker && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col">
+            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between gap-2">
+              <h2 className="font-bold text-base">Müşteri / Cari Seçin</h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowNewCustomerForm((v) => !v)}
+                  className="px-2.5 py-1 rounded-full bg-white text-[#F05A14] text-xs font-extrabold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Yeni Cari
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomerPicker(false)}
+                  className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {showNewCustomerForm ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newCustName.trim()) return;
+                  const created = await addCustomer({
+                    code: newCustCode.trim() || undefined,
+                    name: newCustName.trim(),
+                    category: newCustCat,
+                    city: newCustCity.trim(),
+                    phone: newCustPhone.trim()
+                  });
+                  setSelectedCustomer(created);
+                  setShowNewCustomerForm(false);
+                  setShowCustomerPicker(false);
+                  setNewCustCode('');
+                  setNewCustName('');
+                  setNewCustPhone('');
+                }}
+                className="p-4 space-y-3 overflow-y-auto"
+              >
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Cari Kodu (Opsiyonel)
+                    </label>
+                    <input
+                      type="text"
+                      value={newCustCode}
+                      onChange={(e) => setNewCustCode(e.target.value)}
+                      placeholder="Örn: 120.01.512"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Sektör</label>
+                    <select
+                      value={newCustCat}
+                      onChange={(e) => setNewCustCat(e.target.value as Customer['category'])}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    >
+                      <option value="Endüstriyel">Endüstriyel</option>
+                      <option value="Medikal">Medikal</option>
+                      <option value="Bireysel">Bireysel</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Firma / Kişi Adı *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newCustName}
+                    onChange={(e) => setNewCustName(e.target.value)}
+                    placeholder="Örn: ANADOLU SAĞLIK MERKEZİ"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">İlçe / Şehir</label>
+                    <input
+                      type="text"
+                      value={newCustCity}
+                      onChange={(e) => setNewCustCity(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Telefon</label>
+                    <input
+                      type="tel"
+                      value={newCustPhone}
+                      onChange={(e) => setNewCustPhone(e.target.value)}
+                      placeholder="05XX..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold"
+                >
+                  Cariyi Kaydet ve Seç
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="p-3 border-b border-slate-200">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Cari kodu, firma veya kişi adı ara..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold outline-none focus:border-[#F05A14] focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="overflow-y-auto divide-y divide-slate-100">
+                  {filteredCustomers.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomer(c);
+                        setShowCustomerPicker(false);
+                      }}
+                      className="w-full text-left px-4 py-3 hover:bg-orange-50 active:bg-orange-100 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-mono font-extrabold text-[#F05A14]">
+                          {c.code} • {c.category}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 truncate">{c.name}</div>
+                        <div className="text-[11px] text-slate-500">{c.city}</div>
+                      </div>
+                      {selectedCustomer?.id === c.id && (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2. HESAP (Cari Zimmet & Özet) Modalı */}
+      {showAccountModal && selectedCustomer && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col">
+            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between">
+              <h2 className="font-bold text-base">Cari Hesap &amp; Tüp Zimmeti</h2>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-4">
+              <div className="rounded-xl bg-orange-50 border border-orange-200 p-3 space-y-1">
+                <div className="text-xs font-mono font-extrabold text-[#F05A14]">
+                  {selectedCustomer.code} ({selectedCustomer.category})
+                </div>
+                <div className="text-sm font-extrabold text-slate-900">{selectedCustomer.name}</div>
+                <div className="flex flex-wrap gap-3 text-xs text-slate-600 pt-1">
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5" /> {selectedCustomer.city}
+                  </span>
+                  {selectedCustomer.phone && (
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="w-3.5 h-3.5" /> {selectedCustomer.phone}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-center">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <div className="text-base font-extrabold text-slate-900">
+                    {formatTR(selectedCustomer.balance_tl, 0)} ₺
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500">Cari Bakiye</div>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <div className="text-base font-extrabold text-[#F05A14]">
+                    {customerCylinders.length}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500">Zimmetli Tüp</div>
+                </div>
+              </div>
+
+              {customerCylinders.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-extrabold text-slate-700">Müşterideki Aktif Tüpler</h3>
+                  {customerCylinders.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-lg border border-slate-200 px-3 py-2 flex items-center justify-between text-xs"
+                    >
+                      <span className="font-mono font-bold">{c.qr_code}</span>
+                      <span className="text-slate-600">{c.gas_type}</span>
+                      <span className="font-bold text-slate-800">{c.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {customerDocs.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-extrabold text-slate-700">Son Evraklar</h3>
+                  {customerDocs.map((d) => (
+                    <div
+                      key={d.id}
+                      className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between text-xs"
+                    >
+                      <span className="font-mono font-bold text-slate-800">{d.doc_no}</span>
+                      <span className="text-[11px] text-slate-600">
+                        V:{d.verilen_count} / A:{d.alinan_count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. EKLE (Stoktan Tüp Seçici) Modalı */}
+      {showCylinderPicker && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[86dvh] flex flex-col">
+            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between">
+              <div>
+                <h2 className="font-bold text-sm">
+                  {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} Listesine Tüp Ekle
+                </h2>
+                <p className="text-[11px] text-orange-100">Filtre: {conditionFilter}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCylinderPicker(false)}
+                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-slate-200">
+              <input
+                type="text"
+                value={cylSearch}
+                onChange={(e) => setCylSearch(e.target.value)}
+                placeholder="Tüp kodu, gaz türü veya lokasyon ara..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold outline-none focus:border-[#F05A14] focus:bg-white"
+              />
+            </div>
+
+            <div className="overflow-y-auto divide-y divide-slate-100">
+              {pickerCylinders.map((cyl) => {
+                const telemetry = computeLiveTelemetry(cyl);
+                const alreadyIn = items.some(
+                  (i) => i.qr_code === cyl.qr_code && i.direction === activeTab
+                );
+                return (
+                  <button
+                    key={cyl.id}
+                    type="button"
+                    disabled={alreadyIn}
+                    onClick={() => {
+                      const res = addCylinderToList(cyl, activeTab);
+                      if (res.ok) {
+                        pushToast({ tone: 'success', title: res.message });
+                      }
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 hover:bg-orange-50 disabled:opacity-45 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <GasBadge gasType={cyl.gas_type} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-xs text-slate-900">
+                            {cyl.qr_code}
+                          </span>
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">
+                            {cyl.status}
+                          </span>
+                          {cyl.has_anomaly && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 font-extrabold text-red-700">
+                              Sızıntı!
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate">
+                          {cyl.gas_type} • {cyl.location} • %{Math.round(telemetry.fillPercent)}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-extrabold text-[#F05A14] shrink-0">
+                      {alreadyIn ? 'Eklendi' : '+ Ekle'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. BARKOD — Canlı Çoklu Format Kamera Tarayıcı Modalı */}
+      <OpticalScannerModal
+        open={showScanner}
+        title={`${activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} İçin Kod Okut`}
+        subtitle="QR, Data Matrix, Code 128, Code 39 ve EAN-13 — seri okuma açık"
+        continuous
+        onScan={handleOpticalScan}
+        onClose={() => setShowScanner(false)}
+      />
+    </div>
+  );
+};

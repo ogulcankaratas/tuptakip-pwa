@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "deploy": "cf deploy",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ios:attach-usb": "powershell -ExecutionPolicy Bypass -File ./ios/scripts/attach-iphone-wsl.ps1",
+    "ios:detach-usb": "powershell -ExecutionPolicy Bypass -File ./ios/scripts/attach-iphone-wsl.ps1 -Detach"
   },
   "dependencies": {
     "html5-qrcode": "^2.3.8",

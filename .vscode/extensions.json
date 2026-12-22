@@ -1,0 +1,6 @@
+{
+  "recommendations": [
+    "swiftlang.swift-vscode",
+    "ms-vscode-remote.remote-wsl"
+  ]
+}

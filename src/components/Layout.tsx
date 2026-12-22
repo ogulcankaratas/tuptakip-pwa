@@ -1,22 +1,17 @@
-import React, { useMemo } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import {
-  Activity,
-  AlertTriangle,
-  ClipboardList,
-  Cloud,
-  CloudOff,
-  Gauge,
-  QrCode,
-  RefreshCw,
-  X
-} from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AlertTriangle, Cloud, CloudOff, RefreshCw, Settings, X } from 'lucide-react';
 import { useCylinders } from '../store/CylinderContext';
 import { computeLiveTelemetry } from '../lib/physics';
 import { useLiveNow } from '../hooks/useLiveNow';
+import {
+  isIosNativeApp,
+  notifyNativeAppReady,
+  openNativeSettings,
+  subscribeNativeScan
+} from '../lib/nativeBridge';
 
-/** İzole uyarı rozeti: yalnızca her 15 saniyede bir güncellenir, üst menüyü yormaz */
-const HeaderAlertBadge: React.FC = React.memo(() => {
+const TopAlertPill: React.FC = React.memo(() => {
   const { cylinders } = useCylinders();
   const hasActive = useMemo(() => cylinders.some((c) => c.status === 'Kullanımda'), [cylinders]);
   const nowMs = useLiveNow(hasActive, 15000);
@@ -31,177 +26,163 @@ const HeaderAlertBadge: React.FC = React.memo(() => {
     return count;
   }, [cylinders, nowMs]);
 
-  if (alertCount > 0) {
-    return (
-      <NavLink
-        to="/"
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-bold"
-      >
-        <AlertTriangle className="w-3.5 h-3.5" />
-        <span>{alertCount} Uyarı</span>
-      </NavLink>
-    );
-  }
+  if (alertCount <= 0) return null;
 
   return (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-      Normal
-    </span>
+    <Link
+      to="/depo"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-black leading-none"
+    >
+      <AlertTriangle className="w-3 h-3" />
+      {alertCount}
+    </Link>
   );
 });
 
 export const Layout: React.FC = () => {
-  const { toasts, dismissToast, syncState, refreshFromCloud } = useCylinders();
+  const { toasts, dismissToast, syncState, refreshFromCloud, getByQr, recordOpticalScan, pushToast } =
+    useCylinders();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const iosNative = isIosNativeApp();
+  const isHome = location.pathname === '/';
 
-  const desktopLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors ${
-      isActive
-        ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/20'
-        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-    }`;
+  useEffect(() => {
+    notifyNativeAppReady();
+  }, []);
 
-  const mobileLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[11px] font-semibold transition-colors ${
-      isActive ? 'text-sky-600' : 'text-slate-500'
-    }`;
+  // Native iOS tarayıcı başka bir ekrandan tetiklenirse doğrudan tüp kartına yönlendir
+  useEffect(() => {
+    if (!iosNative) return;
+    return subscribeNativeScan(({ rawValue, formatLabel }) => {
+      if (
+        location.pathname === '/scan' ||
+        location.pathname.startsWith('/evrak/') ||
+        location.pathname.startsWith('/transfer') ||
+        location.pathname.startsWith('/dolum')
+      ) {
+        return;
+      }
+      const trimmed = rawValue.trim();
+      const urlMatch = trimmed.match(/\/t\/([A-Za-z0-9_-]+)/i);
+      const lookupCode = urlMatch?.[1]
+        ? decodeURIComponent(urlMatch[1]).toUpperCase()
+        : trimmed.toUpperCase();
+      const found = getByQr(lookupCode) ?? getByQr(trimmed);
+      if (found) {
+        recordOpticalScan(found.qr_code, trimmed, formatLabel);
+        navigate(`/t/${encodeURIComponent(found.qr_code)}`, {
+          state: { raw_qr_value: trimmed, formatLabel }
+        });
+      } else {
+        pushToast({
+          tone: 'warning',
+          title: `${formatLabel} Okundu (Kayıtlı Değil)`,
+          description: `${trimmed} yeni tüp olarak eklenebilir.`
+        });
+        navigate(
+          `/admin?tab=inventory&prefill_qr=${encodeURIComponent(trimmed)}&prefill_format=${encodeURIComponent(formatLabel)}`
+        );
+      }
+    });
+  }, [iosNative, location.pathname, getByQr, recordOpticalScan, navigate, pushToast]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Üst Çubuk */}
-      <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
-          <NavLink to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-sky-600 text-white grid place-items-center shadow-sm shadow-sky-600/25">
-              <Gauge className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-extrabold text-base tracking-tight text-slate-900 block leading-none">
-                TüpTakip
-              </span>
-              <span className="text-[11px] text-slate-500 font-medium">
-                Gaz Tüpü Süre &amp; Stok Takibi
-              </span>
-            </div>
-          </NavLink>
+    <div className="min-h-dvh bg-slate-900 sm:py-0 flex justify-center">
+      {/* Mobil El Terminali / Telefon Çerçevesi */}
+      <div className="w-full max-w-lg min-h-dvh bg-[#F4F4F5] text-slate-900 flex flex-col relative shadow-2xl">
+        {/* Üst Kırmızı-Turuncu Sürüm ve Bulut Durum Şeridi (Screenshot'lardaki SignMobile v 26.02.01 çubuğu) */}
+        <div className="no-print sticky top-0 z-40 h-[26px] bg-[#D82C0D] text-white px-2.5 flex items-center justify-between text-[11px] font-semibold tracking-tight select-none">
+          <button
+            type="button"
+            onClick={() => void refreshFromCloud(false)}
+            title="Bulut veritabanı (Cloudflare D1) ile yenile"
+            className="inline-flex items-center gap-1 text-white/95 hover:text-white"
+          >
+            {syncState === 'syncing' ? (
+              <RefreshCw className="w-3 h-3 animate-spin" />
+            ) : syncState === 'offline' ? (
+              <CloudOff className="w-3 h-3 text-amber-200" />
+            ) : (
+              <Cloud className="w-3 h-3 text-emerald-200" />
+            )}
+            <span className="text-[10px]">
+              {syncState === 'syncing'
+                ? 'Eşitleniyor'
+                : syncState === 'offline'
+                ? 'Çevrimdışı'
+                : 'D1 Bulut'}
+            </span>
+          </button>
 
-          {/* Masaüstü Menü */}
-          <nav className="hidden md:flex items-center gap-1.5" aria-label="Ana Menü">
-            <NavLink to="/" end className={desktopLinkClass}>
-              <Activity className="w-4 h-4" />
-              Ana Sayfa
-            </NavLink>
-            <NavLink to="/scan" className={desktopLinkClass}>
-              <QrCode className="w-4 h-4" />
-              Kod Okut
-            </NavLink>
-            <NavLink to="/admin" className={desktopLinkClass}>
-              <ClipboardList className="w-4 h-4" />
-              Tüpler &amp; Etiket
-            </NavLink>
-          </nav>
+          {!isHome ? (
+            <Link to="/" className="font-bold text-[11px] tracking-tight text-white">
+              TüpTakip Mobil v 26.12
+            </Link>
+          ) : (
+            <span className="text-[10px] text-orange-100/90 font-medium">
+              Canlı Gaz &amp; Saha Takip
+            </span>
+          )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void refreshFromCloud(false)}
-              title="Bulut veritabanı (Cloudflare D1) ile yenile"
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${
-                syncState === 'offline'
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {syncState === 'syncing' ? (
-                <>
-                  <RefreshCw className="w-3 h-3 animate-spin text-sky-600" />
-                  <span>Eşitleniyor</span>
-                </>
-              ) : syncState === 'offline' ? (
-                <>
-                  <CloudOff className="w-3 h-3 text-amber-600" />
-                  <span>Çevrimdışı</span>
-                </>
-              ) : (
-                <>
-                  <Cloud className="w-3 h-3 text-emerald-600" />
-                  <span>Bulut Senkron</span>
-                </>
-              )}
-            </button>
-            <HeaderAlertBadge />
+          <div className="flex items-center gap-1.5">
+            <TopAlertPill />
+            {iosNative && (
+              <button
+                type="button"
+                onClick={() => openNativeSettings()}
+                aria-label="iOS Uygulama Ayarları"
+                className="p-0.5 text-white/90 hover:text-white"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
-      </header>
 
-      {/* İçerik */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-12">
-        <Outlet />
-      </main>
+        {/* Sayfa İçeriği */}
+        <main className="flex-1 flex flex-col">
+          <Outlet />
+        </main>
 
-      {/* Mobil Alt Menü */}
-      <nav
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-3 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.07)]"
-        aria-label="Mobil Alt Menü"
-      >
-        <div className="flex items-center justify-around max-w-md mx-auto">
-          <NavLink to="/" end className={mobileLinkClass}>
-            <Activity className="w-5 h-5" />
-            <span>Ana Sayfa</span>
-          </NavLink>
-
-          <NavLink
-            to="/scan"
-            className="-mt-5 flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-sky-600 active:bg-sky-700 text-white shadow-lg shadow-sky-600/30 transition-transform active:scale-95"
-          >
-            <QrCode className="w-6 h-6" />
-            <span className="text-[10px] font-bold mt-0.5">Kod Okut</span>
-          </NavLink>
-
-          <NavLink to="/admin" className={mobileLinkClass}>
-            <ClipboardList className="w-5 h-5" />
-            <span>Tüpler</span>
-          </NavLink>
-        </div>
-      </nav>
-
-      {/* Bildirimler */}
-      {toasts.length > 0 && (
-        <div className="no-print fixed top-18 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
-          {toasts.map((t) => {
-            const styles =
-              t.tone === 'danger'
-                ? 'bg-red-600 text-white border-red-700'
-                : t.tone === 'warning'
-                ? 'bg-amber-500 text-slate-950 border-amber-600'
-                : t.tone === 'success'
-                ? 'bg-emerald-600 text-white border-emerald-700'
-                : 'bg-slate-900 text-white border-slate-800';
-            return (
-              <div
-                key={t.id}
-                role="status"
-                className={`pointer-events-auto rounded-xl border px-4 py-3 shadow-xl flex items-start justify-between gap-3 ${styles}`}
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-bold leading-snug">{t.title}</p>
-                  {t.description && (
-                    <p className="text-xs opacity-90 mt-0.5 leading-snug">{t.description}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissToast(t.id)}
-                  className="p-1 rounded-lg opacity-80 hover:opacity-100"
-                  aria-label="Kapat"
+        {/* Bildirimler */}
+        {toasts.length > 0 && (
+          <div className="no-print fixed top-10 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[calc(100vw-1.5rem)] max-w-md pointer-events-none">
+            {toasts.map((t) => {
+              const styles =
+                t.tone === 'danger'
+                  ? 'bg-red-600 text-white border-red-700'
+                  : t.tone === 'warning'
+                  ? 'bg-amber-400 text-slate-950 border-amber-500'
+                  : t.tone === 'success'
+                  ? 'bg-emerald-600 text-white border-emerald-700'
+                  : 'bg-slate-900 text-white border-slate-800';
+              return (
+                <div
+                  key={t.id}
+                  role="status"
+                  className={`pointer-events-auto rounded-xl border px-3.5 py-2.5 shadow-xl flex items-start justify-between gap-2.5 ${styles}`}
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold leading-snug">{t.title}</p>
+                    {t.description && (
+                      <p className="text-[11px] opacity-90 mt-0.5 leading-snug">{t.description}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dismissToast(t.id)}
+                    className="p-0.5 rounded opacity-80 hover:opacity-100"
+                    aria-label="Kapat"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

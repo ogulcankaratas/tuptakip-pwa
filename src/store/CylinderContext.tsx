@@ -51,6 +51,7 @@ interface CylinderContextValue {
   syncState: SyncState;
   lastSyncedAt: string | null;
   refreshFromCloud: (silent?: boolean) => Promise<void>;
+  applyServerCylinders: (next: Cylinder[]) => void;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -183,6 +184,13 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [refreshFromCloud]);
+
+  const applyServerCylinders = useCallback((next: Cylinder[]) => {
+    if (!Array.isArray(next)) return;
+    setCylinders(next);
+    setSyncState('synced');
+    setLastSyncedAt(new Date().toISOString());
+  }, []);
 
   const replaceCylinder = useCallback((updated: Cylinder) => {
     setCylinders((prev) => {
@@ -734,6 +742,7 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       syncState,
       lastSyncedAt,
       refreshFromCloud,
+      applyServerCylinders,
       toasts,
       dismissToast,
       pushToast,
@@ -754,6 +763,7 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       syncState,
       lastSyncedAt,
       refreshFromCloud,
+      applyServerCylinders,
       toasts,
       dismissToast,
       pushToast,

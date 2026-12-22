@@ -1,0 +1,118 @@
+name: TüpTakip Web & xtool iOS CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'worker/**'
+      - 'ios/**'
+      - 'package.json'
+      - '.github/workflows/ios-xtool-ci.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_ios_app:
+        description: 'xtool ile Linux üzerinde iOS .app derlemesi yap (XCODE_XIP_URL secret gerektirir)'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  web-verify:
+    name: Web Typecheck & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  ios-xtool-validate:
+    name: xtool iOS Manifest & Asset Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate xtool.yml, Info.plist, BSP JSON, and AppIcon
+        run: |
+          python3 - <<'PY'
+          import json, struct, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          # 1. Validate Info.plist XML
+          ET.parse("ios/Support/Info.plist")
+
+          # 2. Validate BSP config
+          bsp = json.loads(Path("ios/.bsp/xtool.json").read_text(encoding="utf-8"))
+          assert bsp.get("argv") == ["xtool", "dev", "build-server"], f"Unexpected BSP argv: {bsp.get('argv')}"
+          assert bsp.get("bspVersion") == "2.2.0", f"Unexpected bspVersion: {bsp.get('bspVersion')}"
+
+          # 3. Validate xtool.yml required keys
+          yml = Path("ios/xtool.yml").read_text(encoding="utf-8")
+          for key in ("version: 1", "bundleID:", "product: TupTakip", "infoPath:", "iconPath:"):
+              assert key in yml, f"Missing {key} in ios/xtool.yml"
+
+          # 4. Validate AppIcon.png is 1024x1024 PNG
+          png = Path("ios/Resources/AppIcon.png").read_bytes()
+          assert png[:8] == b"\x89PNG\r\n\x1a\n", "AppIcon.png is not a valid PNG"
+          width, height = struct.unpack(">II", png[16:24])
+          assert (width, height) == (1024, 1024), f"Expected 1024x1024, got {width}x{height}"
+          print("All xtool iOS manifests and 1024x1024 AppIcon validated successfully.")
+          PY
+
+  ios-xtool-build:
+    name: Cross-Platform iOS Build (Linux + xtool)
+    runs-on: ubuntu-latest
+    needs: [ios-xtool-validate]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios_app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Swift 6 Toolchain
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.1'
+
+      - name: Install xtool CLI (Linux x86_64)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl libfuse2t64 || sudo apt-get install -y curl libfuse2 || true
+          curl -fL https://github.com/xtool-org/xtool/releases/latest/download/xtool-x86_64.AppImage -o /tmp/xtool.AppImage
+          chmod +x /tmp/xtool.AppImage
+          /tmp/xtool.AppImage --appimage-extract >/dev/null
+          sudo mv squashfs-root /opt/xtool-appimage
+          sudo ln -sf /opt/xtool-appimage/AppRun /usr/local/bin/xtool
+          xtool --help | head -n 5
+
+      - name: Install Slim Darwin iOS SDK from Xcode.xip
+        env:
+          XCODE_XIP_URL: ${{ secrets.XCODE_XIP_URL }}
+        run: |
+          if [ -z "$XCODE_XIP_URL" ]; then
+            echo "XCODE_XIP_URL repository secret tanımlı değil — SDK kurulumu atlandı."
+            exit 1
+          fi
+          curl -fL "$XCODE_XIP_URL" -o /tmp/Xcode.xip
+          xtool sdk install --slim /tmp/Xcode.xip
+          rm -f /tmp/Xcode.xip
+          swift sdk list
+
+      - name: Build iOS App Bundle with xtool
+        working-directory: ios
+        run: |
+          xtool dev build
+
+      - name: Upload Unsigned iOS App Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TupTakip-iOS-xtool-app
+          path: ios/xtool/
+          if-no-files-found: warn

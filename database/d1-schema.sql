@@ -47,3 +47,49 @@ CREATE TABLE IF NOT EXISTS cylinder_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cylinder_logs_cyl_time ON cylinder_logs (cylinder_id, timestamp DESC);
+
+-- ============================================================================
+-- Saha Mobil Operasyon Tabloları (Cari, Teslim Fişi, E-İrsaliye, Depo Transfer)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Endüstriyel',
+  city TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  balance_tl REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS field_documents (
+  id TEXT PRIMARY KEY,
+  doc_type TEXT NOT NULL CHECK (doc_type IN ('teslim', 'satis', 'cari-sevk', 'alim', 'muhtelif')),
+  doc_no TEXT NOT NULL,
+  customer_id TEXT NOT NULL,
+  customer_code TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  vehicle_plate TEXT NOT NULL DEFAULT '34FIU772',
+  operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  verilen_count INTEGER NOT NULL DEFAULT 0,
+  alinan_count INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_field_documents_type_time ON field_documents (doc_type, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS depot_transfers (
+  id TEXT PRIMARY KEY,
+  doc_no TEXT NOT NULL,
+  source_location TEXT NOT NULL,
+  target_location TEXT NOT NULL,
+  operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  total_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_depot_transfers_time ON depot_transfers (created_at DESC);

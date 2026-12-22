@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+.xtool-tmp/
+xtool/
+*.ipa
+*.app
+.DS_Store

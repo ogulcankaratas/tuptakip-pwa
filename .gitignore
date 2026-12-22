@@ -17,3 +17,11 @@ npm-debug.log*
 *.log
 .DS_Store
 Thumbs.db
+
+# xtool / SwiftPM iOS build outputs
+ios/.build/
+ios/.swiftpm/
+ios/.xtool-tmp/
+ios/xtool/
+ios/*.ipa
+ios/*.app

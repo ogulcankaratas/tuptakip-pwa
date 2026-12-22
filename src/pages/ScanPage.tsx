@@ -20,6 +20,13 @@ import {
 } from 'lucide-react';
 import { useCylinders } from '../store/CylinderContext';
 import { OpticalFormatLabel } from '../types/cylinder';
+import { MobileHeader } from '../components/MobileHeader';
+import {
+  hasNativeScanner,
+  openNativeScanner,
+  subscribeNativeScan,
+  triggerNativeHaptic
+} from '../lib/nativeBridge';
 
 type ExtendedCapabilities = MediaTrackCapabilities & {
   torch?: boolean;
@@ -97,6 +104,7 @@ export const ScanPage: React.FC = () => {
   const scannerRef = useRef<Html5QrcodeType | null>(null);
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
   const handledRef = useRef(false);
+  const nativeScannerAvailable = hasNativeScanner();
 
   const stopCamera = async () => {
     const track = videoTrackRef.current;
@@ -128,8 +136,15 @@ export const ScanPage: React.FC = () => {
     }
   };
 
+  const processOpticalPayloadRef = useRef<(decodedText: string, formatLabel: OpticalFormatLabel) => void>(() => {});
+
   useEffect(() => {
+    const unsubscribe = subscribeNativeScan(({ rawValue, formatLabel }) => {
+      handledRef.current = false;
+      processOpticalPayloadRef.current(rawValue, formatLabel);
+    });
     return () => {
+      unsubscribe();
       void stopCamera();
     };
   }, []);
@@ -150,6 +165,7 @@ export const ScanPage: React.FC = () => {
 
     if (found) {
       handledRef.current = true;
+      triggerNativeHaptic('success');
       recordOpticalScan(found.qr_code, raw_qr_value, formatLabel);
       pushToast({
         tone: 'success',
@@ -163,6 +179,7 @@ export const ScanPage: React.FC = () => {
         });
       }, 240);
     } else {
+      triggerNativeHaptic('warning');
       pushToast({
         tone: 'warning',
         title: `${formatLabel} Okundu (Kayıtlı Değil)`,
@@ -170,6 +187,7 @@ export const ScanPage: React.FC = () => {
       });
     }
   };
+  processOpticalPayloadRef.current = processOpticalPayload;
 
   const configureTrackCapabilities = async (qrInstance: Html5QrcodeType) => {
     try {
@@ -308,18 +326,16 @@ export const ScanPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-          Tüp Kodunu Okutun
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          QR kod, küçük Data Matrix veya çizgili barkod — kamerayı etikete tutmanız yeterli.
-        </p>
-      </div>
+    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+      <MobileHeader title="Tüp Detayı" backTo="/" />
 
-      {/* Kamera Alanı */}
-      <section className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="p-3 pb-8 space-y-4">
+        <p className="text-xs font-semibold text-slate-600 px-1">
+          QR, Data Matrix veya çizgili barkodu okutarak anlık basınç, kantar ve kalan süre kartını açın.
+        </p>
+
+        {/* Kamera Alanı */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
@@ -412,24 +428,49 @@ export const ScanPage: React.FC = () => {
               <p className="text-xs text-slate-300 mt-1 max-w-xs">
                 QR, Data Matrix, Code 128, Code 39 ve EAN-13 kodlarını otomatik tanır.
               </p>
-              <button
-                type="button"
-                disabled={cameraLoading}
-                onClick={() => void startCamera(framePreset)}
-                className="mt-4 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
-              >
-                {cameraLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Kamera Açılıyor...
-                  </>
-                ) : (
-                  <>
+              {nativeScannerAvailable ? (
+                <div className="mt-4 flex flex-col items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handledRef.current = false;
+                      triggerNativeHaptic('light');
+                      openNativeScanner(framePreset);
+                    }}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
+                  >
                     <Camera className="w-5 h-5" />
-                    Kamerayı Başlat
-                  </>
-                )}
-              </button>
+                    iOS Kamera ile Tara
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cameraLoading}
+                    onClick={() => void startCamera(framePreset)}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-60 text-slate-200 font-semibold text-xs"
+                  >
+                    {cameraLoading ? 'Web Kamerası Açılıyor...' : 'Web Kamerası ile Devam Et'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={cameraLoading}
+                  onClick={() => void startCamera(framePreset)}
+                  className="mt-4 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
+                >
+                  {cameraLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Kamera Açılıyor...
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-5 h-5" />
+                      Kamerayı Başlat
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -522,13 +563,14 @@ export const ScanPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shrink-0"
+              className="px-5 py-2.5 rounded-xl bg-[#F05A14] hover:bg-[#D84B0A] text-white text-sm font-extrabold shrink-0"
             >
               Aç
             </button>
           </div>
         </form>
       </section>
+      </div>
     </div>
   );
 };

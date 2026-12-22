@@ -267,13 +267,16 @@ export const LOCATION_GROUPS = [
 ] as const;
 
 export const PRESET_LOCATIONS = [
+  '34FIU772',
+  'Ana Depo',
+  'Kartal Şube Deposu',
+  'Dolum Tesisi',
   'Acil Servis',
   'Yoğun Bakım',
   'Ameliyathane',
   '1. Kaynak İstasyonu',
   '2. Kaynak İstasyonu',
-  'Kaynak Atölyesi',
-  'Ana Depo'
+  'Kaynak Atölyesi'
 ];
 
 export const STANDARD_VOLUMES = [10, 40, 50] as const;

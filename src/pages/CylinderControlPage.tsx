@@ -34,6 +34,7 @@ import {
   formatTR
 } from '../lib/physics';
 import { GasBadge } from '../components/GasBadge';
+import { MobileHeader } from '../components/MobileHeader';
 import { useLiveNow } from '../hooks/useLiveNow';
 
 /** İzole canlı üst telemetri şeridi: Sadece burası her saniye güncellenir, form sürgülerini yavaşlatmaz */
@@ -182,21 +183,26 @@ export const CylinderControlPage: React.FC = () => {
 
   if (!cylinder) {
     return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-xs">
-        <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 grid place-items-center mx-auto mb-4">
-          <AlertTriangle className="w-7 h-7" />
-        </div>
-        <h1 className="text-xl font-extrabold text-slate-900">Tüp Bulunamadı</h1>
-        <p className="text-sm text-slate-500 mt-1.5">
-          <span className="font-mono font-bold text-slate-800">{qr_code}</span> kodlu tüp sistemde kayıtlı değil.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-          <Link to="/scan" className="px-5 py-2.5 rounded-xl bg-sky-600 text-white text-sm font-bold">
-            Kod Okutma Ekranı
-          </Link>
-          <Link to="/admin" className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-sm font-bold">
-            Yeni Tüp Ekle
-          </Link>
+      <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+        <MobileHeader title="Tüp Detayı" backTo="/scan" />
+        <div className="p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center shadow-xs">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 grid place-items-center mx-auto mb-4">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">Tüp Bulunamadı</h2>
+            <p className="text-xs text-slate-500 mt-1.5">
+              <span className="font-mono font-bold text-slate-800">{qr_code}</span> kodlu tüp sistemde kayıtlı değil.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              <Link to="/scan" className="px-5 py-2.5 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold">
+                Kod Okutma Ekranı
+              </Link>
+              <Link to="/admin" className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">
+                Tüp Kartı Oluştur
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -303,21 +309,24 @@ export const CylinderControlPage: React.FC = () => {
       : 'bg-slate-200 text-slate-700 border-slate-300';
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
-      {/* Üst Geri Dönüş */}
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:text-slate-900"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Ana Sayfaya Dön
-        </Link>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
-          <MapPin className="w-3.5 h-3.5 text-sky-600" />
-          {cylinder.location}
-        </span>
-      </div>
+    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+      <MobileHeader title={`Tüp: ${cylinder.qr_code}`} backTo="/depo" />
+
+      <div className="p-3 pb-8 space-y-4">
+        {/* Konum Şeridi */}
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/scan"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Başka Tüp Okut
+          </Link>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
+            <MapPin className="w-3.5 h-3.5 text-[#F05A14]" />
+            {cylinder.location}
+          </span>
+        </div>
 
       {/* Tüp Kimliği + Canlı Durum Kartı */}
       <section className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs">
@@ -935,6 +944,7 @@ export const CylinderControlPage: React.FC = () => {
           ))}
         </ol>
       </section>
+      </div>
     </div>
   );
 };

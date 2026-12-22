@@ -223,3 +223,46 @@ INSERT INTO cylinders (
   ('TR-N2-6021',  'Azot',                 'compressed', 50, 300, 68.0, 1.00, 'Depoda Dolu', 'Ana Depo',            300,  NULL, 0,    NULL, NULL),
   ('TR-O2-1019',  'O2 (Medikal Oksijen)', 'compressed', 10, 200, 14.5, 0.93, 'Boş',         'Acil Servis',         0,    NULL, 0,    NULL, NULL)
 ON CONFLICT (qr_code) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 9. SAHA MOBİL OPERASYON TABLOLARI (CARİ, TESLİM FİŞİ, İRSALİYE, TRANSFER)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS customers (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code        VARCHAR(32) NOT NULL UNIQUE,
+  name        VARCHAR(180) NOT NULL,
+  category    VARCHAR(32) NOT NULL DEFAULT 'Endüstriyel',
+  city        VARCHAR(96) NOT NULL DEFAULT '',
+  phone       VARCHAR(32) NOT NULL DEFAULT '',
+  balance_tl  NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS field_documents (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_type      VARCHAR(24) NOT NULL CHECK (doc_type IN ('teslim', 'satis', 'cari-sevk', 'alim', 'muhtelif')),
+  doc_no        VARCHAR(48) NOT NULL,
+  customer_id   TEXT NOT NULL,
+  customer_code VARCHAR(32) NOT NULL,
+  customer_name VARCHAR(180) NOT NULL,
+  vehicle_plate VARCHAR(24) NOT NULL DEFAULT '34FIU772',
+  operator_name VARCHAR(96) NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+  items_json    JSONB NOT NULL DEFAULT '[]'::jsonb,
+  verilen_count INTEGER NOT NULL DEFAULT 0,
+  alinan_count  INTEGER NOT NULL DEFAULT 0,
+  notes         TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pg_field_documents_type_time ON field_documents (doc_type, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS depot_transfers (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_no          VARCHAR(48) NOT NULL,
+  source_location VARCHAR(96) NOT NULL,
+  target_location VARCHAR(96) NOT NULL,
+  operator_name   VARCHAR(96) NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+  items_json      JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_count     INTEGER NOT NULL DEFAULT 0,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

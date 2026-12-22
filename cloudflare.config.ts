@@ -5,6 +5,7 @@ export default defineConfig({
     name: 'tup-sure',
     compatibilityDate: '2026-12-08',
     entrypoint: './worker/index.ts',
+    domains: ['tuptakip.app', 'www.tuptakip.app'],
     observability: {
       enabled: true,
       traces: {

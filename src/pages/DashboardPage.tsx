@@ -29,6 +29,7 @@ import {
   matchesLocationGroup
 } from '../lib/physics';
 import { GasBadge } from '../components/GasBadge';
+import { MobileHeader } from '../components/MobileHeader';
 import { useLiveNow } from '../hooks/useLiveNow';
 
 type KpiFilter = 'all' | 'active' | 'critical' | 'anomaly' | 'empty';
@@ -276,39 +277,39 @@ export const DashboardPage: React.FC = () => {
   const toggleKpi = (key: KpiFilter) => setKpiFilter((prev) => (prev === key ? 'all' : key));
 
   return (
-    <div className="space-y-5">
-      {/* Üst Başlık ve Tek Ana Aksiyon */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-            Tüp Durum Ekranı
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Kullanımdaki tüplerin kalan sürelerini canlı olarak buradan takip edin.
-          </p>
-        </div>
+    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+      <MobileHeader
+        title="Depo Durumu"
+        backTo="/"
+        rightSlot={
+          <Link
+            to="/scan"
+            aria-label="QR / Barkod Okut"
+            className="w-9 h-9 rounded-full bg-white text-[#F05A14] grid place-items-center shadow-xs active:scale-95"
+          >
+            <QrCode className="w-5 h-5" />
+          </Link>
+        }
+      />
 
-        <div className="flex items-center gap-2">
+      <div className="p-3 pb-8 space-y-4">
+        {/* Üst Hızlı Özet & Rehber Butonu */}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-600">
+            Canlı sanal geri sayım, kritik seviye ve depo stok durumu
+          </p>
           {!showGuide && (
             <button
               type="button"
               onClick={() => setShowGuide(true)}
-              className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600"
+              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 shrink-0"
               title="Nasıl kullanılır?"
               aria-label="Nasıl kullanılır?"
             >
-              <HelpCircle className="w-5 h-5" />
+              <HelpCircle className="w-4 h-4" />
             </button>
           )}
-          <Link
-            to="/scan"
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md shadow-sky-600/20 transition-colors"
-          >
-            <QrCode className="w-5 h-5" />
-            <span>QR / Barkod Okut</span>
-          </Link>
         </div>
-      </div>
 
       {/* İlk Kullanım İçin 3 Adımlık Hızlı Rehber (Kapatılabilir) */}
       {showGuide && (
@@ -348,7 +349,7 @@ export const DashboardPage: React.FC = () => {
       )}
 
       {/* Sadeleştirilmiş 5 Özet Kart */}
-      <section aria-label="Özet Sayılar" className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <section aria-label="Özet Sayılar" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => setKpiFilter('all')}
@@ -568,6 +569,7 @@ export const DashboardPage: React.FC = () => {
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -1,0 +1,10 @@
+{
+  "swift.searchSubfoldersForPackages": true,
+  "swift.autoGenerateLaunchConfigurations": false,
+  "swift.backgroundCompilation": false,
+  "swift.sourcekit-lsp.backgroundIndexing": "on",
+  "files.exclude": {
+    "ios/.build": true,
+    "ios/.xtool-tmp": true
+  }
+}

@@ -6,8 +6,22 @@ import {
   GasType,
   OpticalFormatLabel
 } from '../src/types/cylinder';
+import {
+  Customer,
+  DepotTransfer,
+  DepotTransferItem,
+  DOCUMENT_TYPE_META,
+  FieldDocument,
+  FieldDocumentItem,
+  FieldDocumentType
+} from '../src/types/field';
 import { evaluateReadingAnomaly, formatTR } from '../src/lib/physics';
 import { createSeedCylinders } from '../src/lib/seedData';
+import {
+  createSeedCustomers,
+  createSeedDocuments,
+  createSeedTransfers
+} from '../src/lib/fieldSeedData';
 
 interface D1PreparedStatementLike {
   bind(...values: unknown[]): D1PreparedStatementLike;
@@ -61,6 +75,169 @@ interface CylinderLogRow {
   deviation_percent: number | null;
   is_anomaly: number;
   location: string | null;
+}
+
+interface CustomerRow {
+  id: string;
+  code: string;
+  name: string;
+  category: Customer['category'];
+  city: string;
+  phone: string;
+  balance_tl: number;
+}
+
+interface FieldDocumentRow {
+  id: string;
+  doc_type: FieldDocumentType;
+  doc_no: string;
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  vehicle_plate: string;
+  operator_name: string;
+  items_json: string;
+  verilen_count: number;
+  alinan_count: number;
+  notes: string | null;
+  created_at: string;
+}
+
+interface DepotTransferRow {
+  id: string;
+  doc_no: string;
+  source_location: string;
+  target_location: string;
+  operator_name: string;
+  items_json: string;
+  total_count: number;
+  created_at: string;
+}
+
+function rowToCustomer(r: CustomerRow): Customer {
+  return {
+    id: r.id,
+    code: r.code,
+    name: r.name,
+    category: r.category,
+    city: r.city,
+    phone: r.phone,
+    balance_tl: Number(r.balance_tl || 0)
+  };
+}
+
+function safeParseJsonArray<T>(raw: string | null | undefined): T[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rowToFieldDocument(r: FieldDocumentRow): FieldDocument {
+  return {
+    id: r.id,
+    doc_type: r.doc_type,
+    doc_no: r.doc_no,
+    customer_id: r.customer_id,
+    customer_code: r.customer_code,
+    customer_name: r.customer_name,
+    vehicle_plate: r.vehicle_plate,
+    operator_name: r.operator_name,
+    items: safeParseJsonArray<FieldDocumentItem>(r.items_json),
+    verilen_count: Number(r.verilen_count || 0),
+    alinan_count: Number(r.alinan_count || 0),
+    notes: r.notes ?? undefined,
+    created_at: r.created_at
+  };
+}
+
+function rowToDepotTransfer(r: DepotTransferRow): DepotTransfer {
+  return {
+    id: r.id,
+    doc_no: r.doc_no,
+    source_location: r.source_location,
+    target_location: r.target_location,
+    operator_name: r.operator_name,
+    items: safeParseJsonArray<DepotTransferItem>(r.items_json),
+    total_count: Number(r.total_count || 0),
+    created_at: r.created_at
+  };
+}
+
+function buildInsertCustomerStmt(db: D1DatabaseLike, c: Customer): D1PreparedStatementLike {
+  return db
+    .prepare(
+      `INSERT INTO customers (id, code, name, category, city, phone, balance_tl)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(c.id, c.code, c.name, c.category, c.city, c.phone, c.balance_tl);
+}
+
+function buildInsertDocumentStmt(db: D1DatabaseLike, doc: FieldDocument): D1PreparedStatementLike {
+  return db
+    .prepare(
+      `INSERT INTO field_documents (
+        id, doc_type, doc_no, customer_id, customer_code, customer_name,
+        vehicle_plate, operator_name, items_json, verilen_count, alinan_count, notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      doc.id,
+      doc.doc_type,
+      doc.doc_no,
+      doc.customer_id,
+      doc.customer_code,
+      doc.customer_name,
+      doc.vehicle_plate,
+      doc.operator_name,
+      JSON.stringify(doc.items),
+      doc.verilen_count,
+      doc.alinan_count,
+      doc.notes ?? null,
+      doc.created_at
+    );
+}
+
+function buildInsertTransferStmt(db: D1DatabaseLike, trf: DepotTransfer): D1PreparedStatementLike {
+  return db
+    .prepare(
+      `INSERT INTO depot_transfers (
+        id, doc_no, source_location, target_location, operator_name, items_json, total_count, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      trf.id,
+      trf.doc_no,
+      trf.source_location,
+      trf.target_location,
+      trf.operator_name,
+      JSON.stringify(trf.items),
+      trf.total_count,
+      trf.created_at
+    );
+}
+
+function generateDocNo(docType: FieldDocumentType): string {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(now.getFullYear());
+  const hh = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  const rand = new Uint16Array(1);
+  crypto.getRandomValues(rand);
+  const seq = String(18400 + (rand[0] % 80000)).padStart(9, '0');
+  if (docType === 'teslim') {
+    return `${dd}/${mm}/${yyyy}/${hh}${min}`;
+  }
+  if (docType === 'satis') {
+    return `OEI${yyyy}${seq}`;
+  }
+  const prefix = DOCUMENT_TYPE_META[docType]?.docPrefix ?? 'EVR';
+  return `${prefix}${yyyy}${mm}${dd}-${hh}${min}`;
 }
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -193,6 +370,44 @@ async function seedDatabase(db: D1DatabaseLike): Promise<void> {
   await db.batch(stmts);
 }
 
+async function seedFieldTables(db: D1DatabaseLike): Promise<void> {
+  const custCount = await db.prepare('SELECT COUNT(*) AS cnt FROM customers').first<{ cnt: number }>();
+  if (!custCount || Number(custCount.cnt) === 0) {
+    await db.batch(createSeedCustomers().map((c) => buildInsertCustomerStmt(db, c)));
+  }
+
+  const docCount = await db
+    .prepare('SELECT COUNT(*) AS cnt FROM field_documents')
+    .first<{ cnt: number }>();
+  if (!docCount || Number(docCount.cnt) === 0) {
+    await db.batch(createSeedDocuments().map((d) => buildInsertDocumentStmt(db, d)));
+  }
+
+  const trfCount = await db
+    .prepare('SELECT COUNT(*) AS cnt FROM depot_transfers')
+    .first<{ cnt: number }>();
+  if (!trfCount || Number(trfCount.cnt) === 0) {
+    await db.batch(createSeedTransfers().map((t) => buildInsertTransferStmt(db, t)));
+  }
+}
+
+async function fetchFieldBootstrap(db: D1DatabaseLike): Promise<{
+  customers: Customer[];
+  documents: FieldDocument[];
+  transfers: DepotTransfer[];
+}> {
+  const [custRes, docRes, trfRes] = await Promise.all([
+    db.prepare('SELECT * FROM customers ORDER BY name ASC').all<CustomerRow>(),
+    db.prepare('SELECT * FROM field_documents ORDER BY created_at DESC LIMIT 200').all<FieldDocumentRow>(),
+    db.prepare('SELECT * FROM depot_transfers ORDER BY created_at DESC LIMIT 100').all<DepotTransferRow>()
+  ]);
+  return {
+    customers: custRes.results.map(rowToCustomer),
+    documents: docRes.results.map(rowToFieldDocument),
+    transfers: trfRes.results.map(rowToDepotTransfer)
+  };
+}
+
 async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS cylinders (
@@ -232,6 +447,41 @@ async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
       deviation_percent REAL,
       is_anomaly INTEGER NOT NULL DEFAULT 0,
       location TEXT
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS customers (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Endüstriyel',
+      city TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      balance_tl REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS field_documents (
+      id TEXT PRIMARY KEY,
+      doc_type TEXT NOT NULL CHECK (doc_type IN ('teslim', 'satis', 'cari-sevk', 'alim', 'muhtelif')),
+      doc_no TEXT NOT NULL,
+      customer_id TEXT NOT NULL,
+      customer_code TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      vehicle_plate TEXT NOT NULL DEFAULT '34FIU772',
+      operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+      items_json TEXT NOT NULL DEFAULT '[]',
+      verilen_count INTEGER NOT NULL DEFAULT 0,
+      alinan_count INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS depot_transfers (
+      id TEXT PRIMARY KEY,
+      doc_no TEXT NOT NULL,
+      source_location TEXT NOT NULL,
+      target_location TEXT NOT NULL,
+      operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+      items_json TEXT NOT NULL DEFAULT '[]',
+      total_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`)
   ]);
 
@@ -239,6 +489,7 @@ async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
   if (!countRow || Number(countRow.cnt) === 0) {
     await seedDatabase(db);
   }
+  await seedFieldTables(db);
 }
 
 async function fetchAllCylinders(db: D1DatabaseLike): Promise<Cylinder[]> {
@@ -302,14 +553,365 @@ export default {
 
       // GET /api/health
       if (method === 'GET' && path === '/api/health') {
-        const countRow = await env.DB
-          .prepare('SELECT COUNT(*) AS cnt FROM cylinders')
-          .first<{ cnt: number }>();
+        const [cylCnt, custCnt, docCnt, trfCnt] = await Promise.all([
+          env.DB.prepare('SELECT COUNT(*) AS cnt FROM cylinders').first<{ cnt: number }>(),
+          env.DB.prepare('SELECT COUNT(*) AS cnt FROM customers').first<{ cnt: number }>(),
+          env.DB.prepare('SELECT COUNT(*) AS cnt FROM field_documents').first<{ cnt: number }>(),
+          env.DB.prepare('SELECT COUNT(*) AS cnt FROM depot_transfers').first<{ cnt: number }>()
+        ]);
         return jsonResponse({
           ok: true,
           database: 'cloudflare-d1',
-          cylinders: Number(countRow?.cnt ?? 0)
+          cylinders: Number(cylCnt?.cnt ?? 0),
+          customers: Number(custCnt?.cnt ?? 0),
+          documents: Number(docCnt?.cnt ?? 0),
+          transfers: Number(trfCnt?.cnt ?? 0)
         });
+      }
+
+      // GET /api/field/bootstrap
+      if (method === 'GET' && path === '/api/field/bootstrap') {
+        const bootstrap = await fetchFieldBootstrap(env.DB);
+        return jsonResponse(bootstrap);
+      }
+
+      // GET /api/customers
+      if (method === 'GET' && path === '/api/customers') {
+        const res = await env.DB.prepare('SELECT * FROM customers ORDER BY name ASC').all<CustomerRow>();
+        return jsonResponse({ customers: res.results.map(rowToCustomer) });
+      }
+
+      // POST /api/customers
+      if (method === 'POST' && path === '/api/customers') {
+        const body = await readJsonBody<{
+          code?: string;
+          name: string;
+          category?: Customer['category'];
+          city?: string;
+          phone?: string;
+          balance_tl?: number;
+        }>(request);
+
+        const cleanName = (body.name ?? '').trim().toLocaleUpperCase('tr-TR');
+        if (!cleanName) {
+          status = 400;
+          return jsonResponse({ error: 'Müşteri adı boş olamaz.' }, 400);
+        }
+        const rand = new Uint16Array(1);
+        crypto.getRandomValues(rand);
+        const code = (body.code?.trim().toUpperCase() || `M${1000000 + (rand[0] % 899999)}`).replace(
+          /\s+/g,
+          ''
+        );
+        const customer: Customer = {
+          id: `cust-${crypto.randomUUID()}`,
+          code,
+          name: cleanName,
+          category: body.category ?? 'Endüstriyel',
+          city: body.city?.trim() || 'İstanbul',
+          phone: body.phone?.trim() || '',
+          balance_tl: Number(body.balance_tl ?? 0)
+        };
+        await buildInsertCustomerStmt(env.DB, customer).run();
+        status = 201;
+        return jsonResponse({ customer }, 201);
+      }
+
+      // GET /api/documents
+      if (method === 'GET' && path === '/api/documents') {
+        const typeFilter = url.searchParams.get('type');
+        const res = typeFilter
+          ? await env.DB
+              .prepare('SELECT * FROM field_documents WHERE doc_type = ? ORDER BY created_at DESC LIMIT 200')
+              .bind(typeFilter)
+              .all<FieldDocumentRow>()
+          : await env.DB
+              .prepare('SELECT * FROM field_documents ORDER BY created_at DESC LIMIT 200')
+              .all<FieldDocumentRow>();
+        return jsonResponse({ documents: res.results.map(rowToFieldDocument) });
+      }
+
+      // POST /api/documents (save Teslim Fişi / E-Satış / Cari Sevk / Alım / Muhtelif + update cylinders atomically)
+      if (method === 'POST' && path === '/api/documents') {
+        const body = await readJsonBody<{
+          doc_type: FieldDocumentType;
+          doc_no?: string;
+          customer_id: string;
+          customer_code: string;
+          customer_name: string;
+          vehicle_plate?: string;
+          operator_name?: string;
+          items: FieldDocumentItem[];
+          notes?: string;
+        }>(request);
+
+        if (!DOCUMENT_TYPE_META[body.doc_type]) {
+          status = 400;
+          return jsonResponse({ error: 'Geçersiz evrak türü.' }, 400);
+        }
+        if (!body.customer_name?.trim()) {
+          status = 400;
+          return jsonResponse({ error: 'Lütfen bir müşteri seçin.' }, 400);
+        }
+
+        const items = Array.isArray(body.items) ? body.items : [];
+        const timestamp = new Date().toISOString();
+        const docNo = body.doc_no?.trim() || generateDocNo(body.doc_type);
+        const vehiclePlate = body.vehicle_plate?.trim() || '34FIU772';
+        const operatorName = body.operator_name?.trim() || 'COŞKUN ÇİL - KARTAL';
+
+        const doc: FieldDocument = {
+          id: `doc-${crypto.randomUUID()}`,
+          doc_type: body.doc_type,
+          doc_no: docNo,
+          customer_id: body.customer_id || 'cust-custom',
+          customer_code: body.customer_code?.trim() || 'M0000',
+          customer_name: body.customer_name.trim(),
+          vehicle_plate: vehiclePlate,
+          operator_name: operatorName,
+          items,
+          verilen_count: items.filter((i) => i.direction === 'verilen').length,
+          alinan_count: items.filter((i) => i.direction === 'alinan').length,
+          notes: body.notes?.trim() || undefined,
+          created_at: timestamp
+        };
+
+        const stmts: D1PreparedStatementLike[] = [buildInsertDocumentStmt(env.DB, doc)];
+        const docLabel = DOCUMENT_TYPE_META[body.doc_type].formTitle;
+        const customerLocationLabel = `${doc.customer_code}-${doc.customer_name}`.slice(0, 48);
+
+        for (const item of items) {
+          const cyl = await fetchCylinderByQr(env.DB, item.qr_code);
+          if (!cyl) continue;
+          const spec = GAS_SPECS[cyl.gas_type];
+
+          if (body.doc_type === 'alim') {
+            if (item.direction === 'alinan' && item.condition === 'Dolu') {
+              const fullGross =
+                cyl.category === 'liquefied'
+                  ? Number(
+                      (cyl.tare_weight_kg + cyl.water_volume_liters * (spec.fillRatioKgPerLiter ?? 0.75)).toFixed(2)
+                    )
+                  : null;
+              stmts.push(
+                env.DB
+                  .prepare(
+                    `UPDATE cylinders SET
+                      status = 'Depoda Dolu',
+                      location = 'Ana Depo',
+                      recorded_pressure_bar = ?,
+                      recorded_gross_weight_kg = ?,
+                      flow_rate_lpm = ?,
+                      flow_rate_kg_per_hour = ?,
+                      session_started_at = NULL,
+                      has_anomaly = 0,
+                      anomaly_detail = NULL,
+                      updated_at = ?
+                    WHERE id = ?`
+                  )
+                  .bind(
+                    cyl.category === 'compressed' ? cyl.max_pressure_bar : null,
+                    fullGross,
+                    spec.defaultFlowLpm,
+                    spec.defaultFlowKgPerHour ?? null,
+                    timestamp,
+                    cyl.id
+                  ),
+                buildInsertLogStmt(env.DB, cyl.id, {
+                  id: `log-${crypto.randomUUID()}`,
+                  timestamp,
+                  type: 'refill_completed',
+                  title: `${docLabel} (${docNo}) — Dolu Alındı`,
+                  details: `${doc.customer_name} tedarikçisinden dolu teslim alındı → Ana Depo.`,
+                  recordedPressureBar: cyl.category === 'compressed' ? cyl.max_pressure_bar : undefined,
+                  recordedGrossWeightKg: fullGross ?? undefined,
+                  location: 'Ana Depo'
+                })
+              );
+            } else if (item.direction === 'verilen') {
+              stmts.push(
+                env.DB
+                  .prepare('UPDATE cylinders SET location = ?, updated_at = ? WHERE id = ?')
+                  .bind('Dolum Tesisi', timestamp, cyl.id),
+                buildInsertLogStmt(env.DB, cyl.id, {
+                  id: `log-${crypto.randomUUID()}`,
+                  timestamp,
+                  type: 'location_change',
+                  title: `${docLabel} (${docNo}) — Doluma Verildi`,
+                  details: `${doc.customer_name} tesisine dolum için teslim edildi.`,
+                  location: 'Dolum Tesisi'
+                })
+              );
+            }
+          } else {
+            if (item.direction === 'verilen') {
+              stmts.push(
+                env.DB
+                  .prepare('UPDATE cylinders SET location = ?, updated_at = ? WHERE id = ?')
+                  .bind(customerLocationLabel, timestamp, cyl.id),
+                buildInsertLogStmt(env.DB, cyl.id, {
+                  id: `log-${crypto.randomUUID()}`,
+                  timestamp,
+                  type: 'location_change',
+                  title: `${docLabel} (${docNo}) — Müşteriye Verildi`,
+                  details: `${doc.customer_code}-${doc.customer_name} carisine ${item.condition.toLowerCase()} olarak teslim edildi (${vehiclePlate}).`,
+                  location: customerLocationLabel
+                })
+              );
+            } else if (item.direction === 'alinan') {
+              if (item.condition === 'Boş') {
+                stmts.push(
+                  env.DB
+                    .prepare(
+                      `UPDATE cylinders SET
+                        status = 'Boş',
+                        location = ?,
+                        recorded_pressure_bar = ?,
+                        recorded_gross_weight_kg = ?,
+                        flow_rate_lpm = 0,
+                        flow_rate_kg_per_hour = ?,
+                        session_started_at = NULL,
+                        has_anomaly = 0,
+                        anomaly_detail = NULL,
+                        updated_at = ?
+                      WHERE id = ?`
+                    )
+                    .bind(
+                      vehiclePlate,
+                      cyl.category === 'compressed' ? 0 : null,
+                      cyl.category === 'liquefied' ? cyl.tare_weight_kg : null,
+                      cyl.category === 'liquefied' ? 0 : null,
+                      timestamp,
+                      cyl.id
+                    ),
+                  buildInsertLogStmt(env.DB, cyl.id, {
+                    id: `log-${crypto.randomUUID()}`,
+                    timestamp,
+                    type: 'status_change',
+                    title: `${docLabel} (${docNo}) — Boş İade Alındı`,
+                    details: `${doc.customer_name} carisinden boş tüp teslim alındı → ${vehiclePlate}.`,
+                    recordedPressureBar: cyl.category === 'compressed' ? 0 : undefined,
+                    recordedGrossWeightKg: cyl.category === 'liquefied' ? cyl.tare_weight_kg : undefined,
+                    location: vehiclePlate
+                  })
+                );
+              } else {
+                stmts.push(
+                  env.DB
+                    .prepare('UPDATE cylinders SET location = ?, updated_at = ? WHERE id = ?')
+                    .bind(vehiclePlate, timestamp, cyl.id),
+                  buildInsertLogStmt(env.DB, cyl.id, {
+                    id: `log-${crypto.randomUUID()}`,
+                    timestamp,
+                    type: 'location_change',
+                    title: `${docLabel} (${docNo}) — İade Alındı`,
+                    details: `${doc.customer_name} carisinden ${vehiclePlate} aracına geri alındı.`,
+                    location: vehiclePlate
+                  })
+                );
+              }
+            }
+          }
+        }
+
+        await env.DB.batch(stmts);
+        status = 201;
+        return jsonResponse(
+          {
+            document: doc,
+            cylinders: await fetchAllCylinders(env.DB)
+          },
+          201
+        );
+      }
+
+      // DELETE /api/documents/:id
+      if (method === 'DELETE' && path.startsWith('/api/documents/')) {
+        const docId = decodeURIComponent(path.replace(/^\/api\/documents\//, '')).trim();
+        await env.DB.prepare('DELETE FROM field_documents WHERE id = ?').bind(docId).run();
+        return jsonResponse({ deleted: docId });
+      }
+
+      // GET /api/transfers
+      if (method === 'GET' && path === '/api/transfers') {
+        const res = await env.DB
+          .prepare('SELECT * FROM depot_transfers ORDER BY created_at DESC LIMIT 100')
+          .all<DepotTransferRow>();
+        return jsonResponse({ transfers: res.results.map(rowToDepotTransfer) });
+      }
+
+      // POST /api/transfers (Depo Transfer — atomic bulk location update + transfer slip)
+      if (method === 'POST' && path === '/api/transfers') {
+        const body = await readJsonBody<{
+          source_location: string;
+          target_location: string;
+          operator_name?: string;
+          items: DepotTransferItem[];
+        }>(request);
+
+        const sourceLoc = (body.source_location ?? '').trim();
+        const targetLoc = (body.target_location ?? '').trim();
+        if (!sourceLoc || !targetLoc) {
+          status = 400;
+          return jsonResponse({ error: 'Kaynak ve hedef depo/araç seçilmelidir.' }, 400);
+        }
+        if (sourceLoc === targetLoc) {
+          status = 400;
+          return jsonResponse({ error: 'Kaynak ve hedef depo aynı olamaz.' }, 400);
+        }
+        const items = Array.isArray(body.items) ? body.items : [];
+        if (items.length === 0) {
+          status = 400;
+          return jsonResponse({ error: 'Transfer edilecek en az 1 tüp ekleyin.' }, 400);
+        }
+
+        const timestamp = new Date().toISOString();
+        const now = new Date();
+        const docNo = `TRF-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}${String(
+          now.getDate()
+        ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
+          now.getMinutes()
+        ).padStart(2, '0')}`;
+
+        const transfer: DepotTransfer = {
+          id: `trf-${crypto.randomUUID()}`,
+          doc_no: docNo,
+          source_location: sourceLoc,
+          target_location: targetLoc,
+          operator_name: body.operator_name?.trim() || 'COŞKUN ÇİL - KARTAL',
+          items,
+          total_count: items.length,
+          created_at: timestamp
+        };
+
+        const stmts: D1PreparedStatementLike[] = [buildInsertTransferStmt(env.DB, transfer)];
+        for (const item of items) {
+          const cyl = await fetchCylinderByQr(env.DB, item.qr_code);
+          if (!cyl) continue;
+          stmts.push(
+            env.DB
+              .prepare('UPDATE cylinders SET location = ?, updated_at = ? WHERE id = ?')
+              .bind(targetLoc, timestamp, cyl.id),
+            buildInsertLogStmt(env.DB, cyl.id, {
+              id: `log-${crypto.randomUUID()}`,
+              timestamp,
+              type: 'location_change',
+              title: `Depo Transferi (${docNo}): ${targetLoc}`,
+              details: `${sourceLoc} → ${targetLoc} transfer edildi.`,
+              location: targetLoc
+            })
+          );
+        }
+
+        await env.DB.batch(stmts);
+        status = 201;
+        return jsonResponse(
+          {
+            transfer,
+            cylinders: await fetchAllCylinders(env.DB)
+          },
+          201
+        );
       }
 
       // GET /api/cylinders
@@ -495,10 +1097,18 @@ export default {
       if (method === 'POST' && path === '/api/cylinders/reset-demo') {
         await env.DB.batch([
           env.DB.prepare('DELETE FROM cylinder_logs'),
-          env.DB.prepare('DELETE FROM cylinders')
+          env.DB.prepare('DELETE FROM cylinders'),
+          env.DB.prepare('DELETE FROM field_documents'),
+          env.DB.prepare('DELETE FROM depot_transfers'),
+          env.DB.prepare('DELETE FROM customers')
         ]);
         await seedDatabase(env.DB);
-        return jsonResponse({ cylinders: await fetchAllCylinders(env.DB) });
+        await seedFieldTables(env.DB);
+        const bootstrap = await fetchFieldBootstrap(env.DB);
+        return jsonResponse({
+          cylinders: await fetchAllCylinders(env.DB),
+          ...bootstrap
+        });
       }
 
       // Per-cylinder routes: /api/cylinders/:qr_code[/action]
