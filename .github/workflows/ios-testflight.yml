@@ -11,8 +11,16 @@ on:
 jobs:
   upload-testflight:
     name: Build, Sign & Upload to TestFlight
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
+      - name: Select Xcode 26+
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          echo "Selected Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
