@@ -7,19 +7,31 @@ on:
         description: 'Uygulama Sürüm Numarası (örn. 2.0.0)'
         required: false
         default: '2.0.0'
+      runner:
+        description: 'macOS Runner (iOS 27 SDK için xcode-27 önerilir)'
+        required: false
+        type: choice
+        default: 'xcode-27'
+        options:
+          - 'xcode-27'
+          - 'macos-26-intel'
 
 jobs:
   upload-testflight:
     name: Build, Sign & Upload to TestFlight
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     steps:
-      - name: Select Xcode 26+
+      - name: Select Xcode 27+ (iOS 27 SDK)
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE_APP="$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          XCODE_APP="$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_28*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            XCODE_APP="$(ls -d /Applications/Xcode.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          fi
           echo "Selected Xcode: $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -30,6 +42,7 @@ jobs:
           RAW_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           RAW_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           RAW_ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          RAW_CERT_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
         run: |
           APPLE_TEAM_ID="$(printf '%s' "$RAW_APPLE_TEAM_ID" | tr -d '[:space:]')"
           ASC_KEY_ID="$(printf '%s' "$RAW_ASC_KEY_ID" | tr -d '[:space:]')"
@@ -53,15 +66,27 @@ jobs:
           KEY_FILE="$RUNNER_TEMP/asc_keys/AuthKey_${ASC_KEY_ID}.p8"
           printf '%s\n' "$RAW_ASC_PRIVATE_KEY" | tr -d '\r' > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-
           openssl pkey -in "$KEY_FILE" -noout -text >/dev/null
-          echo "PEM private key validated OK"
+          echo "ASC API private key validated OK"
+
+          CERT_KEY_FILE="$RUNNER_TEMP/asc_keys/cert_key.pem"
+          if [ -n "$RAW_CERT_PRIVATE_KEY" ]; then
+            printf '%s\n' "$RAW_CERT_PRIVATE_KEY" | tr -d '\r' > "$CERT_KEY_FILE"
+            chmod 600 "$CERT_KEY_FILE"
+            openssl pkey -in "$CERT_KEY_FILE" -noout -text >/dev/null
+            echo "Reusable CERTIFICATE_PRIVATE_KEY validated OK"
+          else
+            openssl genrsa -out "$CERT_KEY_FILE" 2048
+            chmod 600 "$CERT_KEY_FILE"
+            echo "Generated ephemeral certificate key"
+          fi
 
           {
             echo "CLEAN_TEAM_ID=$APPLE_TEAM_ID"
             echo "CLEAN_KEY_ID=$ASC_KEY_ID"
             echo "CLEAN_ISSUER_ID=$ASC_ISSUER_ID"
             echo "KEY_FILE=$KEY_FILE"
+            echo "CERT_KEY_FILE=$CERT_KEY_FILE"
           } >> "$GITHUB_ENV"
 
       - name: Install XcodeGen & Codemagic CLI Tools
@@ -89,14 +114,13 @@ jobs:
 
       - name: Fetch/Create Signing Certificate & Provisioning Profile
         run: |
-          openssl genrsa -out "$RUNNER_TEMP/asc_keys/cert_key.pem" 2048
           keychain initialize
           app-store-connect fetch-signing-files "app.tuptakip.ios" \
             --type IOS_APP_STORE \
             --issuer-id "$CLEAN_ISSUER_ID" \
             --key-id "$CLEAN_KEY_ID" \
             --private-key "@file:$KEY_FILE" \
-            --certificate-key "@file:$RUNNER_TEMP/asc_keys/cert_key.pem" \
+            --certificate-key "@file:$CERT_KEY_FILE" \
             --create
           keychain add-certificates
           xcode-project use-profiles --project ios/TupTakip.xcodeproj
