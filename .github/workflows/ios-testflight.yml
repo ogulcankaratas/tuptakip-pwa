@@ -16,19 +16,46 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Verify Required Secrets
+      - name: Verify & Normalize Required Secrets
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RAW_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          RAW_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          RAW_ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          for var in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+          APPLE_TEAM_ID="$(printf '%s' "$RAW_APPLE_TEAM_ID" | tr -d '[:space:]')"
+          ASC_KEY_ID="$(printf '%s' "$RAW_ASC_KEY_ID" | tr -d '[:space:]')"
+          ASC_ISSUER_ID="$(printf '%s' "$RAW_ASC_ISSUER_ID" | tr -d '[:space:]')"
+          echo "::add-mask::$APPLE_TEAM_ID"
+          echo "::add-mask::$ASC_KEY_ID"
+          echo "::add-mask::$ASC_ISSUER_ID"
+
+          for var in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
             if [ -z "${!var}" ]; then
               echo "HATA: GitHub Repository Secret eksik: $var" >&2
               exit 1
             fi
           done
+          if [ -z "$RAW_ASC_PRIVATE_KEY" ]; then
+            echo "HATA: GitHub Repository Secret eksik: ASC_PRIVATE_KEY" >&2
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/asc_keys"
+          KEY_FILE="$RUNNER_TEMP/asc_keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$RAW_ASC_PRIVATE_KEY" | tr -d '\r' > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          # Validate PEM structure without leaking secret contents
+          openssl pkey -in "$KEY_FILE" -noout -text >/dev/null
+          echo "PEM private key validated OK (TeamID len=${#APPLE_TEAM_ID}, KeyID len=${#ASC_KEY_ID}, IssuerID len=${#ASC_ISSUER_ID})"
+
+          {
+            echo "CLEAN_TEAM_ID=$APPLE_TEAM_ID"
+            echo "CLEAN_KEY_ID=$ASC_KEY_ID"
+            echo "CLEAN_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "KEY_FILE=$KEY_FILE"
+          } >> "$GITHUB_ENV"
 
       - name: Install XcodeGen (Prebuilt Binary)
         run: |
@@ -46,28 +73,18 @@ jobs:
         run: |
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${MARKETING_VERSION}" Support/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Support/Info.plist
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
           xcodegen generate
 
-      - name: Prepare App Store Connect API Key & ExportOptions
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      - name: Prepare ExportOptions.plist
         run: |
-          mkdir -p "$RUNNER_TEMP/asc_keys"
-          KEY_FILE="$RUNNER_TEMP/asc_keys/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s\n' "$ASC_PRIVATE_KEY" | tr -d '\r' > "$KEY_FILE"
-          chmod 600 "$KEY_FILE"
-          echo "KEY_FILE=$KEY_FILE" >> "$GITHUB_ENV"
-
           cp ios/Support/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
-          /usr/libexec/PlistBuddy -c "Add :teamID string ${APPLE_TEAM_ID}" "$RUNNER_TEMP/ExportOptions.plist" 2>/dev/null \
-            || /usr/libexec/PlistBuddy -c "Set :teamID ${APPLE_TEAM_ID}" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string ${CLEAN_TEAM_ID}" "$RUNNER_TEMP/ExportOptions.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :teamID ${CLEAN_TEAM_ID}" "$RUNNER_TEMP/ExportOptions.plist"
 
       - name: Archive iOS App (Unsigned for Cloud Signing Export)
         working-directory: ios
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           MARKETING_VERSION: ${{ inputs.marketing_version || '2.0.0' }}
         run: |
           xcodebuild archive \
@@ -76,26 +93,61 @@ jobs:
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/TupTakip.xcarchive" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            DEVELOPMENT_TEAM="$CLEAN_TEAM_ID" \
             MARKETING_VERSION="$MARKETING_VERSION" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
-      - name: Cloud Sign & Upload to App Store Connect (TestFlight)
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      - name: Cloud Sign & Upload to TestFlight (with Automatic Signing Fallback)
+        id: upload
         run: |
+          set +e
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/TupTakip.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_FILE" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+            -authenticationKeyID "$CLEAN_KEY_ID" \
+            -authenticationKeyIssuerID "$CLEAN_ISSUER_ID"
+          EXPORT_EXIT=$?
+          set -e
+
+          if [ "$EXPORT_EXIT" -eq 0 ]; then
+            echo "Cloud Signing export & TestFlight upload succeeded!"
+            exit 0
+          fi
+
+          echo "::warning::Cloud Signing exportArchive exited with $EXPORT_EXIT — inspecting IDEDistribution log..."
+          for logdir in "$TMPDIR"/*.xcdistributionlogs; do
+            if [ -d "$logdir" ]; then
+              echo "=== IDEDistribution.standard.log ==="
+              tail -n 80 "$logdir/IDEDistribution.standard.log" 2>/dev/null || true
+            fi
+          done
+
+          echo "Trying fallback: codemagic-cli-tools App Store Connect signing + IPA build + TestFlight publish..."
+          python3 -m pip install --quiet codemagic-cli-tools
+          export APP_STORE_CONNECT_ISSUER_ID="$CLEAN_ISSUER_ID"
+          export APP_STORE_CONNECT_KEY_IDENTIFIER="$CLEAN_KEY_ID"
+          export APP_STORE_CONNECT_PRIVATE_KEY="$(cat "$KEY_FILE")"
+
+          openssl genrsa -out "$RUNNER_TEMP/asc_keys/cert_key.pem" 2048
+          keychain initialize
+          app-store-connect fetch-signing-files "app.tuptakip.ios" \
+            --type IOS_APP_STORE \
+            --certificate-key=@file:"$RUNNER_TEMP/asc_keys/cert_key.pem" \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/TupTakip.xcodeproj
+          xcode-project build-ipa \
+            --project ios/TupTakip.xcodeproj \
+            --scheme TupTakip
+          app-store-connect publish \
+            --path build/ios/ipa/*.ipa \
+            --testflight
 
       - name: Clean Up Temporary Keys
         if: always()
