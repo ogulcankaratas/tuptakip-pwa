@@ -30,6 +30,12 @@ const ScanPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage }))
+);
+const SupportPage = lazy(() =>
+  import('./pages/SupportPage').then((m) => ({ default: m.SupportPage }))
+);
 
 const PageLoader: React.FC = () => (
   <div className="py-20 text-center text-sm font-bold text-slate-400">
@@ -54,6 +60,8 @@ export const App: React.FC = () => {
                 <Route path="/scan" element={<ScanPage />} />
                 <Route path="/t/:qr_code" element={<CylinderControlPage />} />
                 <Route path="/admin" element={<AdminPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="/support" element={<SupportPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
