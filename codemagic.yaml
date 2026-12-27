@@ -23,7 +23,7 @@ workflows:
           cd ios
           BUILD_NUM="${PROJECT_BUILD_NUMBER:-1}"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUM}" Support/Info.plist
-          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/" project.yml
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]+\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/" project.yml
           xcodegen generate
 
       - name: Set up code signing settings on Xcode project

@@ -3,3 +3,5 @@ bundleID: app.tuptakip.ios
 product: TupTakip
 infoPath: Support/Info.plist
 iconPath: Resources/AppIcon.png
+resources:
+  - Sources/TupTakip/PrivacyInfo.xcprivacy

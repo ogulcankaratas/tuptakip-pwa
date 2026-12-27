@@ -133,9 +133,10 @@ jobs:
         run: |
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${MARKETING_VERSION}" Support/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Support/Info.plist
-          sed -i '' "s/MARKETING_VERSION: \"2.0.0\"/MARKETING_VERSION: \"${MARKETING_VERSION}\"/" project.yml
-          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
+          sed -i '' -E "s/MARKETING_VERSION: \"[^\"]+\"/MARKETING_VERSION: \"${MARKETING_VERSION}\"/" project.yml
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]+\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
           xcodegen generate
+          grep -q "PrivacyInfo.xcprivacy" TupTakip.xcodeproj/project.pbxproj && echo "PrivacyInfo.xcprivacy bundled OK"
 
       - name: Fetch/Create Signing Certificate & Provisioning Profile
         run: |

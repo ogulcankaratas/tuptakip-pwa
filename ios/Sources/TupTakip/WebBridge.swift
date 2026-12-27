@@ -23,7 +23,9 @@ enum WebBridge {
     static let handlerName = "tupTakipNative"
 
     /// Injected at document start so React immediately detects the native xtool iOS container.
-    static let injectionScript: String = """
+    static var injectionScript: String {
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        return """
     (function() {
       if (window.__TUPTAKIP_IOS__) return;
       const post = function(payload) {
@@ -37,7 +39,7 @@ enum WebBridge {
       };
       window.__TUPTAKIP_IOS__ = Object.freeze({
         platform: 'ios-xtool',
-        version: '2.0.0',
+        version: '\(appVersion)',
         nativeScanner: true,
         nativeShare: true,
         nativePrint: true,
@@ -51,6 +53,7 @@ enum WebBridge {
       };
     })();
     """
+    }
 
     static func parseMessage(_ body: Any) -> BridgeAction? {
         guard let dict = body as? [String: Any],

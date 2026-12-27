@@ -1,0 +1,52 @@
+{
+  "bundleId": "app.tuptakip.ios",
+  "appName": "TüpTakip",
+  "primaryLocale": "tr",
+  "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "primaryCategory": "BUSINESS",
+  "secondaryCategory": "PRODUCTIVITY",
+  "copyright": "© 2026 Oğulcan Karataş",
+  "releaseType": "MANUAL",
+  "urls": {
+    "marketing": "https://app.tuptakip.app",
+    "privacyPolicy": "https://tuptakip.app/privacy",
+    "support": "https://tuptakip.app/support"
+  },
+  "reviewContact": {
+    "firstName": "Ogulcan",
+    "lastName": "Karatas",
+    "email": "ogulcankaratas185@gmail.com",
+    "demoAccountRequired": false,
+    "betaNotes": "No sign-in is required. Launch the app to open https://app.tuptakip.app directly. You can test the native AVFoundation QR/Data Matrix/barcode scanner (camera permission required) or enter a cylinder code manually, inspect live gas pressure/weight calculations, create depot transfers, and manage delivery receipts.",
+    "appStoreNotes": "No login or account creation is required. The app connects directly to https://app.tuptakip.app for medical and industrial gas cylinder QR/Data Matrix/barcode inventory tracking, pressure and weight calculations, depot transfers, and refill management. Camera permission is used strictly on-device for scanning cylinder labels; manual code entry is also available on the Scan screen."
+  },
+  "betaLicenseAgreement": "TüpTakip TestFlight Beta Kullanım Koşulları: Bu ön sürüm uygulama yalnızca saha testleri, envanter değerlendirmesi ve geri bildirim toplama amacıyla sağlanmaktadır. Test verileri operasyonel değerlendirme sürecinde güncellenebilir.\n\nTüpTakip TestFlight Beta Terms: This pre-release build is provided solely for testing, operational evaluation, and feedback purposes.",
+  "localizations": {
+    "tr": {
+      "name": "TüpTakip",
+      "subtitle": "Gaz Tüpü QR & İrsaliye Takip",
+      "privacyPolicyUrl": "https://tuptakip.app/privacy",
+      "supportUrl": "https://tuptakip.app/support",
+      "marketingUrl": "https://app.tuptakip.app",
+      "promotionalText": "QR, Data Matrix ve barkod ile medikal ve endüstriyel gaz tüplerini saniyeler içinde tarayın, basınç/ağırlık ve depo hareketlerini canlı yönetin.",
+      "keywords": "tüp takip,gaz tüpü,qr,barkod,depo,irsaliye,oksijen,argon,dolum,envanter",
+      "description": "TüpTakip, medikal (hastane) ve endüstriyel (kaynak/üretim) gaz tüplerinin QR kod, Data Matrix ve barkod tabanlı saha envanter, tüketim, irsaliye ve dolum takibi için geliştirilmiş mobil operasyon uygulamasıdır.\n\nÖNE ÇIKAN ÖZELLİKLER:\n• Hızlı Optik Tarayıcı: AVFoundation donanım hızlandırmalı arka kamera taraması (QR Kod, Data Matrix, Code 128, Code 39, EAN-13), el feneri desteği ve manuel kod girişi.\n• 3 Saniyelik Tüp Kontrol Kartı: Sıkıştırılmış gazlarda (O2, Medikal Hava, Argon, Azot) bar basıncı ve debiye göre canlı sanal geri sayım; sıvılaştırılmış gazlarda (CO2, N2O, Asetilen) kantar brüt ağırlığı ve otomatik dara düşümü.\n• Sızıntı & Anomali Tespiti: Aktif kullanımdaki tüplerde beklenen seviyeden sapma tespit edildiğinde anında uyarı ve kayıt.\n• Teslim Fişi & İrsaliye Yönetimi: Cari seçimi, verilen/alınan tüp hareketleri, seri barkod okutma ve AirPrint ile çıktı alma.\n• Depo Transferi & Dolum Takibi: Araç ve depo arası toplu transfer, dolum kaydı ve boş tüp sipariş listesi (CSV paylaşımı).\n• Canlı Bulut Senkronizasyonu: Tüm saha cihazları ve yönetim paneli arasında HTTPS üzerinden anlık veri paylaşımı.",
+      "betaDescription": "TüpTakip, medikal ve endüstriyel gaz tüplerinin QR kod, Data Matrix ve barkod ile takibini, basınç/ağırlık kontrolünü, depo transferlerini, teslim fişlerini ve dolum süreçlerini sağlayan mobil saha uygulamasıdır.",
+      "betaWhatsNew": "QR, Data Matrix ve barkod kamera taraması, tüp basınç/ağırlık kontrol kartı, teslim fişi ve depo transferi ekranları ile canlı bulut senkronizasyonunu test edebilirsiniz.",
+      "feedbackEmail": "ogulcankaratas185@gmail.com"
+    },
+    "en-US": {
+      "name": "TüpTakip",
+      "subtitle": "Gas Cylinder QR & Fleet Track",
+      "privacyPolicyUrl": "https://tuptakip.app/privacy",
+      "supportUrl": "https://tuptakip.app/support",
+      "marketingUrl": "https://app.tuptakip.app",
+      "promotionalText": "Scan medical and industrial gas cylinders via QR, Data Matrix, and barcode to monitor live gas levels, refills, depot transfers, and delivery receipts.",
+      "keywords": "gas cylinder,qr scanner,barcode,inventory,oxygen,medical gas,depot,delivery",
+      "description": "TüpTakip is a mobile field operations application designed to track medical (hospital) and industrial gas cylinders using QR codes, Data Matrix codes, and barcodes.\n\nKEY FEATURES:\n• Native Optical Scanner: Hardware-accelerated AVFoundation camera scanning for QR, Data Matrix, Code 128, Code 39, and EAN-13 with flashlight control and manual code entry.\n• Rapid Cylinder Control: Live virtual gauging countdown for compressed gases (O2, Medical Air, Argon, Nitrogen) based on pressure and flow rate, plus gross/tare net weight calculation for liquefied gases (CO2, N2O, Acetylene).\n• Leak & Anomaly Alerts: Automatic detection when measured pressure or weight deviates significantly from expected usage.\n• Delivery Receipts & Waybills: Track delivered and returned cylinders per customer with rapid barcode batch scanning and AirPrint support.\n• Depot Transfers & Refills: Move cylinders across depots and vehicles, record refills, and export empty cylinder refill orders as CSV.\n• Live Cloud Sync: Instant HTTPS synchronization across all mobile devices and the web management dashboard.",
+      "betaDescription": "TüpTakip is a mobile field application for tracking medical and industrial gas cylinders using QR codes, Data Matrix, and barcodes, including pressure/weight control, depot transfers, and refill management.",
+      "betaWhatsNew": "Test native QR/barcode scanning, cylinder pressure and weight control, delivery receipts, depot transfers, and live cloud sync.",
+      "feedbackEmail": "ogulcankaratas185@gmail.com"
+    }
+  }
+}

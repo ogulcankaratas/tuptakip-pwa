@@ -86,22 +86,63 @@ function renderForbiddenHtml(clientIp: string): Response {
 }
 
 function renderStaticPublicInfoPage(kind: 'privacy' | 'support'): Response {
-  const title = kind === 'privacy' ? 'Gizlilik Politikası — TüpTakip' : 'Destek — TüpTakip';
-  const heading = kind === 'privacy' ? 'TüpTakip Gizlilik Politikası' : 'TüpTakip Teknik Destek';
+  const title =
+    kind === 'privacy'
+      ? 'Gizlilik Politikası / Privacy Policy — TüpTakip'
+      : 'Teknik Destek / Support — TüpTakip';
+  const description =
+    kind === 'privacy'
+      ? 'TüpTakip iOS ve mobil uygulaması gizlilik politikası, kamera erişim beyanı ve veri koruma ilkeleri.'
+      : 'TüpTakip iOS ve mobil uygulaması teknik destek, iletişim ve sık sorulan sorular.';
+  const heading =
+    kind === 'privacy'
+      ? 'TüpTakip Gizlilik Politikası / Privacy Policy'
+      : 'TüpTakip Teknik Destek / Support';
   const body =
     kind === 'privacy'
-      ? '<p>TüpTakip uygulaması kamera iznini yalnızca gaz tüpleri üzerindeki QR kod, Data Matrix ve barkod etiketlerini okumak için kullanır. Kamera görüntüsü kaydedilmez veya üçüncü taraflarla paylaşılmaz.</p><p>Tüp envanter, irsaliye ve transfer kayıtları kurum içi operasyon takibi amacıyla güvenli bulut veritabanında saklanır.</p>'
-      : '<p>TüpTakip mobil uygulaması ve kurumsal kayıt takibi ile ilgili teknik destek talepleriniz için bizimle iletişime geçebilirsiniz.</p><p>E-posta: <a href="mailto:ogulcankaratas185@gmail.com" style="color:#fb923c">ogulcankaratas185@gmail.com</a></p>';
+      ? `<p class="meta">Uygulama: TüpTakip (<code>app.tuptakip.ios</code> • <code>app.tuptakip.app</code>) • Son güncelleme: 27 Aralık 2026</p>
+<h2>1. Genel Bakış</h2>
+<p>TüpTakip, medikal ve endüstriyel gaz tüplerinin QR kod, Data Matrix ve barkod tabanlı envanter, basınç/ağırlık ölçümü, depo transferi ve dolum ikmal takibini sağlayan bir operasyon uygulamasıdır.</p>
+<h2>2. Kamera Erişimi</h2>
+<p>Uygulama kamera erişimini yalnızca gaz tüpleri üzerindeki QR kod, Data Matrix ve barkod etiketlerini okumak için kullanır. Kamera görüntüsü cihaz üzerinde anlık olarak işlenir; <strong>hiçbir fotoğraf veya video kaydedilmez, saklanmaz ve üçüncü taraflarla paylaşılmaz.</strong></p>
+<h2>3. Veri Toplama ve Takip</h2>
+<ul>
+  <li>Kişisel kullanıcı hesabı, kimlik bilgisi, konum verisi veya reklam kimliği toplanmaz.</li>
+  <li>Yalnızca operasyonel tüp kayıtları (tüp kodu, gaz türü, basınç/ağırlık ölçümü, lokasyon, transfer ve dolum kayıtları) güvenli HTTPS bağlantısı üzerinden bulut veritabanında (Cloudflare D1) saklanır.</li>
+  <li>Üçüncü parti reklam ağı, veri komisyoncusu veya kullanıcı takip (tracking) SDK&apos;sı kullanılmaz.</li>
+</ul>
+<h2>4. İletişim</h2>
+<p>Gizlilik ve veri talepleri için e-posta: <a href="mailto:ogulcankaratas185@gmail.com">ogulcankaratas185@gmail.com</a></p>
+<hr />
+<h2>English Summary</h2>
+<p><strong>TüpTakip</strong> (<code>app.tuptakip.ios</code>) is a gas cylinder QR, Data Matrix, and barcode inventory tracking app. Camera access is used strictly on-device to scan cylinder labels; no photos or videos are recorded, stored, or transmitted. TüpTakip does not collect personal user data, does not track users across apps or websites, and does not integrate third-party advertising SDKs. Operational cylinder records synchronize securely over HTTPS via Cloudflare Workers and D1. Contact: <a href="mailto:ogulcankaratas185@gmail.com">ogulcankaratas185@gmail.com</a>.</p>`
+      : `<p class="meta">TüpTakip Mobil &amp; iOS (<code>app.tuptakip.ios</code>) • Yardım ve İletişim</p>
+<h2>İletişim / Contact</h2>
+<p>Teknik destek, hata bildirimi ve geri bildirimleriniz için bizimle doğrudan iletişime geçebilirsiniz:</p>
+<p><strong>E-posta / Email:</strong> <a href="mailto:ogulcankaratas185@gmail.com">ogulcankaratas185@gmail.com</a></p>
+<p><strong>Mobil Uygulama:</strong> <a href="https://app.tuptakip.app">https://app.tuptakip.app</a> • <strong>Gizlilik Politikası:</strong> <a href="https://tuptakip.app/privacy">https://tuptakip.app/privacy</a></p>
+<h2>Sık Sorulanlar / FAQ</h2>
+<ul>
+  <li><strong>Kamera tarayıcı açılmıyor:</strong> iPhone Ayarlar &rarr; TüpTakip &rarr; Kamera iznini etkinleştirin veya Tarama ekranındaki manuel kod girişini kullanın.</li>
+  <li><strong>Desteklenen barkod formatları:</strong> QR Kod, Data Matrix, Code 128, Code 39 ve EAN-13.</li>
+  <li><strong>Veri eşitleme:</strong> Tüm ölçümler, teslim fişleri, depo transferleri ve dolum kayıtları HTTPS üzerinden bulut veritabanı ile anlık eşitlenir.</li>
+</ul>`;
   const html = `<!DOCTYPE html>
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="${description}" />
   <title>${title}</title>
   <style>
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; padding: 40px 20px; }
-    main { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; line-height: 1.7; }
-    h1 { margin-top: 0; font-size: 24px; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; padding: 32px 16px; }
+    main { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; line-height: 1.7; }
+    h1 { margin-top: 0; font-size: 24px; line-height: 1.3; }
+    h2 { margin-top: 24px; font-size: 17px; }
+    .meta { color: #64748b; font-size: 13px; margin-top: -8px; }
+    a { color: #c2410c; font-weight: 600; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; font-size: 0.9em; }
+    hr { border: 0; border-top: 1px solid #e2e8f0; margin: 24px 0; }
   </style>
 </head>
 <body>

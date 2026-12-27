@@ -154,7 +154,8 @@ struct TupTakipWebView: UIViewRepresentable {
         webView.backgroundColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 1.0)
         webView.scrollView.backgroundColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 1.0)
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
-        webView.customUserAgent = "TupTakip-iOS/2.0.0 (xtool) Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        webView.customUserAgent = "TupTakip-iOS/\(appVersion) (xtool) Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
 
         let refreshControl = UIRefreshControl()
         refreshControl.tintColor = UIColor(red: 0.008, green: 0.518, blue: 0.780, alpha: 1.0)

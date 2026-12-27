@@ -17,6 +17,9 @@ let package = Package(
         .target(
             name: "TupTakip",
             path: "Sources/TupTakip",
+            resources: [
+                .copy("PrivacyInfo.xcprivacy")
+            ],
             linkerSettings: [
                 .linkedFramework("WebKit"),
                 .linkedFramework("AVFoundation"),

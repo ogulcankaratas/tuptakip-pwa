@@ -9,15 +9,20 @@ ios/
 ├── Package.swift                      # SwiftPM manifesti (Swift 6, iOS 16+)
 ├── xtool.yml                          # xtool paketleme ve bundleID ayarları
 ├── .bsp/xtool.json                    # BSP 2.2.0 (`xtool dev build-server`) IDE desteği
+├── metadata/
+│   └── app-store-metadata.json        # App Store Connect & TestFlight metadata tek kaynağı
 ├── Resources/
-│   └── AppIcon.png                    # 1024×1024 uygulama ikonu
+│   ├── AppIcon.png                    # 1024×1024 uygulama ikonu (alpha'sız RGB)
+│   └── Assets.xcassets/               # AppIcon + LaunchBackground renk seti
 ├── Support/
-│   └── Info.plist                     # Kamera izni, Türkçe ad, tuptakip:// URL şeması
+│   └── Info.plist                     # Kamera izni, Türkçe ad, Export Compliance, tuptakip:// URL şeması
 ├── scripts/
+│   ├── sync-asc-metadata.py           # App Store Connect metadata senkronizasyon & TestFlight betiği
 │   ├── setup-wsl.sh                   # WSL2 / Ubuntu için xtool + usbmuxd kurulum betiği
 │   ├── attach-iphone-wsl.ps1          # Windows -> WSL2 usbipd iPhone USB aktarım betiği
 │   └── deploy-ios.sh                  # SDK/USB ön kontrolü + `xtool dev` yükleme betiği
 └── Sources/TupTakip/
+    ├── PrivacyInfo.xcprivacy          # Apple Gizlilik Manifesti (UserDefaults CA92.1)
     ├── TupTakipApp.swift              # @main uygulama girişi ve deep link yönlendirmesi
     ├── ContentView.swift              # Ana SwiftUI görünümü, açılış ekranı, çevrimdışı kurtarma
     ├── AppConfig.swift                # Varsayılan Cloudflare üretim URL'si ve ayar saklama
@@ -133,7 +138,7 @@ Uygulama iPhone'a ilk kez yüklendiğinde açılabilmesi için:
 
 ## Yerel iOS Özellikleri
 
-- **Varsayılan Canlı Backend:** `https://tuptakip.app` (üst çubuktaki ayarlar simgesinden yerel geliştirme adresine değiştirilebilir).
+- **Varsayılan Canlı Backend:** `https://app.tuptakip.app` (üst çubuktaki ayarlar simgesinden yerel geliştirme adresine değiştirilebilir).
 - **Native `AVFoundation` Tarayıcı:** QR, Data Matrix, Code 128, Code 39, EAN-13 + el feneri + dokunsal titreşim (haptic).
 - **AirPrint & CSV Paylaşım:** `window.print()` → AirPrint; CSV dışa aktarma → yerel iOS Paylaşım Ekranı.
 - **Deep Link Desteği:** `tuptakip://t/TR-O2-1042`, `tuptakip://scan`, `tuptakip://admin`.

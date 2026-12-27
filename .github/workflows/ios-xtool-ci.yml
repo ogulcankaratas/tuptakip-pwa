@@ -7,8 +7,10 @@ on:
       - 'src/**'
       - 'worker/**'
       - 'ios/**'
+      - 'public/**'
+      - 'index.html'
       - 'package.json'
-      - '.github/workflows/ios-xtool-ci.yml'
+      - '.github/workflows/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,36 +38,100 @@ jobs:
       - run: npm run build
 
   ios-xtool-validate:
-    name: xtool iOS Manifest & Asset Validation
+    name: iOS App Metadata, Privacy Manifest & Asset Validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Validate xtool.yml, Info.plist, BSP JSON, and AppIcon
+      - name: Validate Info.plist, PrivacyInfo.xcprivacy, App Store Metadata, Scripts & Icons
         run: |
           python3 - <<'PY'
-          import json, struct, xml.etree.ElementTree as ET
+          import json, plistlib, py_compile, struct
           from pathlib import Path
 
-          # 1. Validate Info.plist XML
-          ET.parse("ios/Support/Info.plist")
+          # 1. Validate Info.plist XML & required App Store / TestFlight keys
+          info = plistlib.loads(Path("ios/Support/Info.plist").read_bytes())
+          assert info.get("CFBundleDisplayName") == "TüpTakip", "Unexpected CFBundleDisplayName"
+          assert info.get("CFBundleDevelopmentRegion") == "tr", "Expected CFBundleDevelopmentRegion=tr"
+          assert "tr" in (info.get("CFBundleLocalizations") or []), "Missing 'tr' in CFBundleLocalizations"
+          assert info.get("ITSAppUsesNonExemptEncryption") is False, "ITSAppUsesNonExemptEncryption must be false"
+          assert info.get("NSCameraUsageDescription"), "Missing NSCameraUsageDescription"
+          assert info.get("UILaunchScreen", {}).get("UIColorName") == "LaunchBackground", "Missing LaunchBackground UIColorName"
+          url_types = info.get("CFBundleURLTypes") or []
+          assert any("tuptakip" in (u.get("CFBundleURLSchemes") or []) for u in url_types), "Missing tuptakip URL scheme"
 
-          # 2. Validate BSP config
+          # 2. Validate Apple Privacy Manifest (PrivacyInfo.xcprivacy)
+          privacy = plistlib.loads(Path("ios/Sources/TupTakip/PrivacyInfo.xcprivacy").read_bytes())
+          assert privacy.get("NSPrivacyTracking") is False, "NSPrivacyTracking must be false"
+          assert privacy.get("NSPrivacyTrackingDomains") == [], "NSPrivacyTrackingDomains must be empty list"
+          assert privacy.get("NSPrivacyCollectedDataTypes") == [], "NSPrivacyCollectedDataTypes must be empty list"
+          api_types = privacy.get("NSPrivacyAccessedAPITypes") or []
+          ud_entries = [
+              a for a in api_types
+              if a.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+          ]
+          assert ud_entries and "CA92.1" in ud_entries[0].get("NSPrivacyAccessedAPITypeReasons", []), (
+              "Missing UserDefaults CA92.1 declaration in PrivacyInfo.xcprivacy"
+          )
+
+          # 3. Validate Asset Catalog JSON files
+          for asset_json in (
+              "ios/Resources/Assets.xcassets/Contents.json",
+              "ios/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json",
+              "ios/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json",
+          ):
+              json.loads(Path(asset_json).read_text(encoding="utf-8"))
+
+          # 4. Validate BSP config
           bsp = json.loads(Path("ios/.bsp/xtool.json").read_text(encoding="utf-8"))
           assert bsp.get("argv") == ["xtool", "dev", "build-server"], f"Unexpected BSP argv: {bsp.get('argv')}"
           assert bsp.get("bspVersion") == "2.2.0", f"Unexpected bspVersion: {bsp.get('bspVersion')}"
 
-          # 3. Validate xtool.yml required keys
+          # 5. Validate xtool.yml & project.yml required keys
           yml = Path("ios/xtool.yml").read_text(encoding="utf-8")
-          for key in ("version: 1", "bundleID:", "product: TupTakip", "infoPath:", "iconPath:"):
+          for key in ("version: 1", "bundleID: app.tuptakip.ios", "product: TupTakip", "infoPath:", "iconPath:", "PrivacyInfo.xcprivacy"):
               assert key in yml, f"Missing {key} in ios/xtool.yml"
 
-          # 4. Validate AppIcon.png is 1024x1024 PNG
-          png = Path("ios/Resources/AppIcon.png").read_bytes()
-          assert png[:8] == b"\x89PNG\r\n\x1a\n", "AppIcon.png is not a valid PNG"
-          width, height = struct.unpack(">II", png[16:24])
-          assert (width, height) == (1024, 1024), f"Expected 1024x1024, got {width}x{height}"
-          print("All xtool iOS manifests and 1024x1024 AppIcon validated successfully.")
+          proj = Path("ios/project.yml").read_text(encoding="utf-8")
+          for key in ("PRODUCT_BUNDLE_IDENTIFIER: app.tuptakip.ios", "developmentLanguage: tr", "INFOPLIST_FILE: Support/Info.plist"):
+              assert key in proj, f"Missing {key} in ios/project.yml"
+
+          # 6. Validate 1024x1024 opaque RGB PNG icons (no alpha channel)
+          for icon_path in (
+              "ios/Resources/AppIcon.png",
+              "ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+              "public/apple-touch-icon.png",
+          ):
+              png = Path(icon_path).read_bytes()
+              assert png[:8] == b"\x89PNG\r\n\x1a\n", f"{icon_path} is not a valid PNG"
+              width, height, bit_depth, color_type = struct.unpack(">IIBB", png[16:26])
+              assert (width, height) == (1024, 1024), f"{icon_path}: expected 1024x1024, got {width}x{height}"
+              assert color_type == 2, f"{icon_path}: expected opaque RGB (color_type=2), got {color_type}"
+
+          # 7. Validate App Store Connect metadata JSON & Apple character limits
+          meta = json.loads(Path("ios/metadata/app-store-metadata.json").read_text(encoding="utf-8"))
+          assert meta.get("bundleId") == "app.tuptakip.ios", "Unexpected bundleId in app-store-metadata.json"
+          assert meta.get("primaryCategory") == "BUSINESS", "Unexpected primaryCategory"
+          assert meta.get("contentRightsDeclaration") == "DOES_NOT_USE_THIRD_PARTY_CONTENT"
+          assert "@" in meta.get("reviewContact", {}).get("email", ""), "Invalid reviewContact email"
+          for loc_code, loc in meta.get("localizations", {}).items():
+              assert 1 <= len(loc["name"]) <= 30, f"{loc_code}: name length out of range"
+              assert 1 <= len(loc["subtitle"]) <= 30, f"{loc_code}: subtitle length {len(loc['subtitle'])} > 30"
+              assert 1 <= len(loc["keywords"]) <= 100, f"{loc_code}: keywords length {len(loc['keywords'])} > 100"
+              assert 1 <= len(loc["promotionalText"]) <= 170, f"{loc_code}: promotionalText > 170"
+              assert 10 <= len(loc["description"]) <= 4000, f"{loc_code}: description length out of range"
+              assert loc["betaDescription"] and loc["betaWhatsNew"], f"{loc_code}: missing beta text"
+              for url_key in ("privacyPolicyUrl", "supportUrl", "marketingUrl"):
+                  assert loc[url_key].startswith("https://"), f"{loc_code}: {url_key} must use https://"
+
+          # 8. Validate PWA manifest JSON
+          manifest = json.loads(Path("public/manifest.webmanifest").read_text(encoding="utf-8"))
+          assert manifest.get("name") and manifest.get("short_name") and manifest.get("icons"), "Incomplete manifest.webmanifest"
+
+          # 9. Syntax-check ASC metadata sync script
+          py_compile.compile("ios/scripts/sync-asc-metadata.py", doraise=True)
+
+          print("All iOS app metadata, PrivacyInfo.xcprivacy, App Store metadata JSON, icons, and scripts validated successfully.")
           PY
 
   ios-xtool-build:

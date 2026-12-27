@@ -10,6 +10,16 @@ struct SettingsSheetView: View {
     @State private var validationError: String?
     @State private var cacheCleared = false
 
+    private var appVersionText: String {
+        let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(shortVersion) (\(buildNumber))"
+    }
+
+    private var bundleIdentifierText: String {
+        Bundle.main.bundleIdentifier ?? "app.tuptakip.ios"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -77,9 +87,11 @@ struct SettingsSheetView: View {
 
                 Section("Uygulama Bilgisi") {
                     LabeledContent("Uygulama", value: "TüpTakip iOS")
-                    LabeledContent("Sürüm", value: "2.0.0")
-                    LabeledContent("Derleme Aracı", value: "xtool (SwiftPM)")
+                    LabeledContent("Sürüm", value: appVersionText)
+                    LabeledContent("Paket Kimliği", value: bundleIdentifierText)
                     LabeledContent("Aktif Sunucu", value: config.serverURL.host ?? config.serverURLString)
+                    Link("Gizlilik Politikası", destination: URL(string: "https://tuptakip.app/privacy")!)
+                    Link("Teknik Destek", destination: URL(string: "https://tuptakip.app/support")!)
                 }
             }
             .navigationTitle("iOS Ayarları")

@@ -1,6 +1,7 @@
 name: TupTakip
 options:
   bundleIdPrefix: app.tuptakip
+  developmentLanguage: tr
   deploymentTarget:
     iOS: "16.0"
   xcodeVersion: "16.0"

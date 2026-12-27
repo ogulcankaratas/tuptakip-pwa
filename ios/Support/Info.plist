@@ -10,6 +10,12 @@
     <string>1</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>tr</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>tr</string>
+    </array>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.business</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>NSCameraUsageDescription</key>
@@ -17,7 +23,7 @@
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>
-        <string></string>
+        <string>LaunchBackground</string>
     </dict>
     <key>UIStatusBarStyle</key>
     <string>UIStatusBarStyleDefault</string>

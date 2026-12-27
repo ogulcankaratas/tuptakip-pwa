@@ -1,5 +1,5 @@
-const CACHE_NAME = 'tuptakip-pwa-v5';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'tuptakip-pwa-v6';
+const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
