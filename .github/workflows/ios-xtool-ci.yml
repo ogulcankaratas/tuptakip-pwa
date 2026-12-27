@@ -24,9 +24,9 @@ jobs:
     name: Web Typecheck & Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -39,7 +39,7 @@ jobs:
     name: xtool iOS Manifest & Asset Validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate xtool.yml, Info.plist, BSP JSON, and AppIcon
         run: |
@@ -74,7 +74,7 @@ jobs:
     needs: [ios-xtool-validate]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios_app }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Swift 6 Toolchain
         uses: swift-actions/setup-swift@v2
@@ -111,7 +111,7 @@ jobs:
           xtool dev build
 
       - name: Upload Unsigned iOS App Bundle Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TupTakip-iOS-xtool-app
           path: ios/xtool/

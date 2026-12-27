@@ -35,7 +35,7 @@ jobs:
           xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verify & Normalize Required Secrets
         env:
@@ -92,7 +92,7 @@ jobs:
 
       - name: Cache XcodeGen & Codemagic CLI Tools
         id: cache-tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.tuptakip-ci-tools
