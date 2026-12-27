@@ -124,16 +124,27 @@ jobs:
                   ar_id = ar["id"]
                   ar_attrs = ar["attributes"]
                   unset_keys = [k for k, v in ar_attrs.items() if v is None]
-                  print(f"[1c] AgeRatingDeclaration: id={ar_id}, unsetCount={len(unset_keys)}")
+                  print(f"[1c] AgeRatingDeclaration: id={ar_id}, unsetCount={len(unset_keys)}, keys={unset_keys}")
                   if unset_keys:
-                      # Fill standard safe defaults for unset fields
                       patch_ar = {}
+                      skip_exact = {
+                          "kidsAgeBand",
+                          "ageRatingOverride",
+                          "ageRatingOverrideV2",
+                          "koreaAgeRatingOverride",
+                          "developerAgeRatingInfoUrl",
+                          "gracRatingClassificationNumber",
+                      }
+                      none_tokens = (
+                          "alcohol", "medical", "profanity", "sexual", "violence",
+                          "horror", "mature", "gamblingSimulated", "contests", "guns",
+                      )
                       for k, v in ar_attrs.items():
-                          if v is not None:
+                          if v is not None or k in skip_exact:
                               continue
-                          if k in ("kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"):
+                          if any(tok in k for tok in ("Override", "Url", "Number", "AgeBand")):
                               continue
-                          if any(tok in k for tok in ("alcohol", "medical", "profanity", "sexual", "violence", "horror", "mature", "gamblingSimulated", "contests")):
+                          if any(tok in k for tok in none_tokens):
                               patch_ar[k] = "NONE"
                           else:
                               patch_ar[k] = False
@@ -282,6 +293,8 @@ jobs:
                   external_group = g
 
           # Ensure every Internal Group without hasAccessToAllBuilds has latest build attached
+          # Also resend TestFlight invitation to any INVITED betaTester via API
+          invited_tester_ids = set()
           for ig in internal_groups:
               ig_id = ig["id"]
               ig_name = ig["attributes"].get("name")
@@ -290,6 +303,24 @@ jobs:
                       "data": [{"type": "builds", "id": build_id}]
                   }, allow_error=True)
                   print(f"[6a] Internal grup '{ig_name}' <- Build {build_ver} -> HTTP {st_ib}")
+              _, ig_testers, _ = asc("GET", f"/betaGroups/{ig_id}/betaTesters?limit=20", allow_error=True)
+              for t in (ig_testers or {}).get("data", []):
+                  if t["attributes"].get("state") == "INVITED":
+                      invited_tester_ids.add((t["id"], t["attributes"].get("email")))
+
+          for tid, temail in invited_tester_ids:
+              st_inv, inv_res, _ = asc("POST", "/betaTesterInvitations", {
+                  "data": {
+                      "type": "betaTesterInvitations",
+                      "relationships": {
+                          "app": {"data": {"type": "apps", "id": app_id}},
+                          "betaTester": {"data": {"type": "betaTesters", "id": tid}},
+                      },
+                  }
+              }, allow_error=True)
+              print(f"[6b] TestFlight daveti yeniden gönder ({temail}) -> HTTP {st_inv}")
+              if st_inv >= 400:
+                  print(json.dumps(inv_res, indent=2, ensure_ascii=False))
 
           if not external_group:
               st, created, _ = asc("POST", "/betaGroups", {
@@ -341,6 +372,26 @@ jobs:
           print(f"[7] Build {build_ver}'ü '{group_name}' grubuna bağlama -> HTTP {st}")
           if st >= 400:
               print(json.dumps(attach_res, indent=2, ensure_ascii=False))
+
+          # Ensure at least one tester is in External group (owner email)
+          _, ext_testers, _ = asc("GET", f"/betaGroups/{group_id}/betaTesters?limit=10", allow_error=True)
+          if not (ext_testers or {}).get("data"):
+              st_et, res_et, _ = asc("POST", "/betaTesters", {
+                  "data": {
+                      "type": "betaTesters",
+                      "attributes": {
+                          "email": "ogulcankaratas185@gmail.com",
+                          "firstName": "Ogulcan",
+                          "lastName": "Karatas",
+                      },
+                      "relationships": {
+                          "betaGroups": {"data": [{"type": "betaGroups", "id": group_id}]}
+                      },
+                  }
+              }, allow_error=True)
+              print(f"[7b] External gruba tester ekleme -> HTTP {st_et}")
+              if st_et >= 400:
+                  print(json.dumps(res_et, indent=2, ensure_ascii=False))
 
           # 8. Check & Submit for Beta App Review
           st_sub, existing_sub, _ = asc("GET", f"/builds/{build_id}/betaAppReviewSubmission", allow_error=True)
