@@ -345,7 +345,7 @@ def main() -> int:
                 print_err("ageRatingDeclarations", st_arp, arp_res, corr_arp)
 
     # ------------------------------------------------------------------
-    # 3. BetaLicenseAgreement
+    # 3. BetaLicenseAgreement, AppPriceSchedule & AppAvailabilityV2
     # ------------------------------------------------------------------
     st_bla, bla_res, _ = asc("GET", f"/apps/{app_id}/betaLicenseAgreement", allow_error=True)
     if st_bla == 200 and bla_res.get("data"):
@@ -365,18 +365,84 @@ def main() -> int:
                 },
                 allow_error=True,
             )
-            print(f"[3] BetaLicenseAgreement PATCH -> HTTP {st_blap}")
+            print(f"[3a] BetaLicenseAgreement PATCH -> HTTP {st_blap}")
             print_err("betaLicenseAgreements", st_blap, blap_res, corr_blap)
         else:
-            print(f"[3] BetaLicenseAgreement güncel (id={bla_id})")
+            print(f"[3a] BetaLicenseAgreement güncel (id={bla_id})")
+
+    st_ps, ps_res, _ = asc("GET", f"/apps/{app_id}/appPriceSchedule", allow_error=True)
+    if st_ps == 200 and isinstance(ps_res, dict) and ps_res.get("data"):
+        print(f"[3b] AppPriceSchedule mevcut (id={ps_res['data']['id']})")
+    else:
+        print(f"[3b] AppPriceSchedule bulunamadı (HTTP {st_ps}) — Ücretsiz (0) fiyat planı oluşturuluyor...")
+        st_pp, pp_res, corr_pp = asc(
+            "GET", f"/apps/{app_id}/appPricePoints?filter[territory]=USA&limit=200", allow_error=True
+        )
+        free_pp = None
+        if st_pp == 200 and isinstance(pp_res, dict):
+            for pp in pp_res.get("data", []):
+                cp = str(pp.get("attributes", {}).get("customerPrice", "")).strip()
+                if cp in ("0", "0.0", "0.00"):
+                    free_pp = pp["id"]
+                    break
+        if free_pp:
+            st_psp, psp_res, corr_psp = asc(
+                "POST",
+                "/appPriceSchedules",
+                {
+                    "data": {
+                        "type": "appPriceSchedules",
+                        "relationships": {
+                            "app": {"data": {"type": "apps", "id": app_id}},
+                            "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+                            "manualPrices": {"data": [{"type": "appPrices", "id": "${price0}"}]},
+                        },
+                    },
+                    "included": [
+                        {
+                            "type": "appPrices",
+                            "id": "${price0}",
+                            "attributes": {"startDate": None},
+                            "relationships": {
+                                "appPricePoint": {"data": {"type": "appPricePoints", "id": free_pp}}
+                            },
+                        }
+                    ],
+                },
+                allow_error=True,
+            )
+            print(f"[3b] AppPriceSchedule (Free/USA) POST -> HTTP {st_psp}")
+            print_err("appPriceSchedules", st_psp, psp_res, corr_psp)
+        else:
+            print_err("appPricePoints", st_pp, pp_res, corr_pp)
+
+    st_av, av_res, _ = asc("GET", f"/apps/{app_id}/appAvailabilityV2", allow_error=True)
+    if st_av == 200 and isinstance(av_res, dict) and av_res.get("data"):
+        av_attrs = av_res["data"].get("attributes", {})
+        print(
+            f"[3c] AppAvailabilityV2 mevcut: id={av_res['data']['id']}, "
+            f"availableInNewTerritories={av_attrs.get('availableInNewTerritories')}"
+        )
+    else:
+        print(f"[3c] AppAvailabilityV2 durumu -> HTTP {st_av}")
 
     # ------------------------------------------------------------------
     # 4. Find latest VALID Build + BuildBetaDetail + PreReleaseVersion
     # ------------------------------------------------------------------
-    _, builds, _ = asc(
-        "GET",
-        f"/builds?filter[app]={app_id}&sort=-uploadedDate&include=preReleaseVersion,buildBetaDetail&limit=10",
-    )
+    builds = None
+    for wait_idx in range(12):
+        _, builds, _ = asc(
+            "GET",
+            f"/builds?filter[app]={app_id}&sort=-uploadedDate&include=preReleaseVersion,buildBetaDetail&limit=10",
+        )
+        all_b = builds.get("data", [])
+        if all_b and all_b[0]["attributes"].get("processingState") == "PROCESSING":
+            b_num = all_b[0]["attributes"].get("version")
+            print(f"[4] Yeni build #{b_num} halen PROCESSING durumunda, bekleniyor ({wait_idx + 1}/12)...")
+            time.sleep(10)
+            continue
+        break
+
     included_map = {
         (item["type"], item["id"]): item for item in builds.get("included", [])
     }
