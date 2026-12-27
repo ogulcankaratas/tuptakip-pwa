@@ -121,7 +121,7 @@ jobs:
           loc_attrs = {
               "feedbackEmail": "ogulcankaratas185@gmail.com",
               "description": "TüpTakip, medikal ve endüstriyel gaz tüplerinin QR kod, Data Matrix ve barkod ile takibini, depo transferlerini ve dolum süreçlerini sağlayan mobil uygulamadır.",
-              "marketingUrl": "https://tuptakip.app",
+              "marketingUrl": "https://app.tuptakip.app",
               "privacyPolicyUrl": "https://tuptakip.app/privacy",
           }
           if tr_loc:
