@@ -15,7 +15,8 @@ from pathlib import Path
 import jwt
 import requests
 
-BASE = "https://api.appstoreconnect.apple.com/v1"
+API_HOST = "https://api.appstoreconnect.apple.com"
+BASE = f"{API_HOST}/v1"
 EDITABLE_STATES = {
     "PREPARE_FOR_SUBMISSION",
     "DEVELOPER_REJECTED",
@@ -87,7 +88,7 @@ def make_client(key_id: str, issuer_id: str, private_key: str):
     }
 
     def asc(method: str, path: str, payload=None, allow_error: bool = False):
-        url = f"{BASE}{path}"
+        url = f"{API_HOST}{path}" if path.startswith(("/v1/", "/v2/")) else f"{BASE}{path}"
         resp = requests.request(method, url, headers=headers, json=payload, timeout=30)
         corr = {
             k: resp.headers.get(k)
@@ -424,7 +425,40 @@ def main() -> int:
             f"availableInNewTerritories={av_attrs.get('availableInNewTerritories')}"
         )
     else:
-        print(f"[3c] AppAvailabilityV2 durumu -> HTTP {st_av}")
+        print(f"[3c] AppAvailabilityV2 bulunamadı (HTTP {st_av}) — Tüm bölgeler için etkinleştiriliyor...")
+        st_ter, ter_res, corr_ter = asc("GET", "/territories?limit=200", allow_error=True)
+        territories = [t["id"] for t in (ter_res or {}).get("data", [])] if st_ter == 200 else []
+        if territories:
+            rel_items = [{"type": "territoryAvailabilities", "id": f"${{ta-{tid}}}"} for tid in territories]
+            inc_items = [
+                {
+                    "type": "territoryAvailabilities",
+                    "id": f"${{ta-{tid}}}",
+                    "attributes": {"available": True},
+                    "relationships": {"territory": {"data": {"type": "territories", "id": tid}}},
+                }
+                for tid in territories
+            ]
+            st_avp, avp_res, corr_avp = asc(
+                "POST",
+                "/v2/appAvailabilities",
+                {
+                    "data": {
+                        "type": "appAvailabilities",
+                        "attributes": {"availableInNewTerritories": True},
+                        "relationships": {
+                            "app": {"data": {"type": "apps", "id": app_id}},
+                            "territoryAvailabilities": {"data": rel_items},
+                        },
+                    },
+                    "included": inc_items,
+                },
+                allow_error=True,
+            )
+            print(f"[3c] AppAvailabilityV2 ({len(territories)} bölge) POST -> HTTP {st_avp}")
+            print_err("appAvailabilities", st_avp, avp_res, corr_avp)
+        else:
+            print_err("territories", st_ter, ter_res, corr_ter)
 
     # ------------------------------------------------------------------
     # 4. Find latest VALID Build + BuildBetaDetail + PreReleaseVersion
