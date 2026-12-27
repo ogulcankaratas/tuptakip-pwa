@@ -606,7 +606,7 @@ export const DocumentFormPage: React.FC = () => {
                       type="text"
                       value={newCustCode}
                       onChange={(e) => setNewCustCode(e.target.value)}
-                      placeholder="Örn: 120.01.512"
+                      placeholder="Cari kodu (opsiyonel)"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase"
                     />
                   </div>
@@ -632,7 +632,7 @@ export const DocumentFormPage: React.FC = () => {
                     required
                     value={newCustName}
                     onChange={(e) => setNewCustName(e.target.value)}
-                    placeholder="Örn: ANADOLU SAĞLIK MERKEZİ"
+                    placeholder="Firma veya kişi adı girin"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase"
                   />
                 </div>
@@ -679,28 +679,46 @@ export const DocumentFormPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="overflow-y-auto divide-y divide-slate-100">
-                  {filteredCustomers.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCustomer(c);
-                        setShowCustomerPicker(false);
-                      }}
-                      className="w-full text-left px-4 py-3 hover:bg-orange-50 active:bg-orange-100 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-mono font-extrabold text-[#F05A14]">
-                          {c.code} • {c.category}
+                  {filteredCustomers.length === 0 ? (
+                    <div className="p-6 text-center space-y-2">
+                      <p className="text-xs font-bold text-slate-600">
+                        {customers.length === 0
+                          ? 'Henüz kayıtlı cari hesap yok'
+                          : 'Aramanızla eşleşen cari bulunamadı'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewCustomerForm(true)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Yeni Cari Ekle
+                      </button>
+                    </div>
+                  ) : (
+                    filteredCustomers.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCustomer(c);
+                          setShowCustomerPicker(false);
+                        }}
+                        className="w-full text-left px-4 py-3 hover:bg-orange-50 active:bg-orange-100 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-mono font-extrabold text-[#F05A14]">
+                            {c.code} • {c.category}
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 truncate">{c.name}</div>
+                          <div className="text-[11px] text-slate-500">{c.city}</div>
                         </div>
-                        <div className="text-xs font-bold text-slate-900 truncate">{c.name}</div>
-                        <div className="text-[11px] text-slate-500">{c.city}</div>
-                      </div>
-                      {selectedCustomer?.id === c.id && (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                      )}
-                    </button>
-                  ))}
+                        {selectedCustomer?.id === c.id && (
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        )}
+                      </button>
+                    ))
+                  )}
                 </div>
               </>
             )}

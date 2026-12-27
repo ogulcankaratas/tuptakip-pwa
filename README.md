@@ -5,7 +5,7 @@ Medikal (hastane) ve endüstriyel (kaynak/üretim atölyesi) gaz tüplerinin kal
 ## Özellikler
 - **Mobil El Terminali Ana Ekranı (`/`):** 12 simgeli hızlı saha menüsü (`Muhtelif Sevk`, `Depo Transferi`, `Bilgileri Güncelle`, `Cari Sevk İrsaliyesi`, `Tüp Kartı Oluşturma`, `Depo Durumu`, `Teslim Fişi`, `Tüp Detayı`, `Alım İrsaliyesi`, `Tüp Dolum`, `Verileri Gönder`, `Satış İrsaliyesi`), canlı kritik/sızıntı uyarı şeridi ve düzenlenebilir operatör/araç plakası profili.
 - **Teslim Fişi & E-İrsaliye Yönetimi (`/evrak/:docType`, `/evrak/:docType/yeni`):** Turuncu evrak listeleri, cari seçimi/ekleme, `HESAP` (zimmet ve bakiye özeti), `EKLE`, `BARKOD` (seri kamera okutma), `YAZDIR`, `KAYDET`, `Tümü / Dolu / Boş` radyo filtresi ve `VERİLEN / ALINAN` sekmeleri — canlı doluluk ve sızıntı uyarılarıyla entegre.
-- **Depo Transferi (`/transfer`):** Kaynak → Hedef depo/araç seçici (`34FIU772 → Ana Depo`), `EKLE / BARKOD / YAZDIR / KAYDET`, `Tümü / Dolu / Boş` filtresi ve atomik D1 toplu konum aktarımı.
+- **Depo Transferi (`/transfer`):** Kaynak → Hedef depo/araç seçici (`ARAÇ-01 → Ana Depo`), `EKLE / BARKOD / YAZDIR / KAYDET`, `Tümü / Dolu / Boş` filtresi ve atomik D1 toplu konum aktarımı.
 - **Depo Durumu (`/depo`):** Toplam, aktif kullanımda, kritik seviye (`<30 dk` veya `<%15`), sızıntı/anomali ve boş tüp KPI kartları; canlı saniyelik geri sayım; lokasyon filtresi.
 - **Optik Tarayıcı (`/scan` — Tüp Detayı):** `html5-qrcode` ile arka kamera (`facingMode: "environment"`), çoklu format (`QR_CODE`, `DATA_MATRIX`, `CODE_128`, `CODE_39`, `EAN_13`), el feneri / flaş (`torch`) kontrolü, HD sürekli otomatik odaklama, kare/barkod kadraj seçici ve manuel kod girişi.
 - **3 Saniyelik Tüp Kontrol Kartı (`/t/[qr_code]`):**

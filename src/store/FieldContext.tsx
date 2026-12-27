@@ -18,7 +18,8 @@ import {
 } from '../lib/fieldSeedData';
 import { useCylinders } from './CylinderContext';
 
-const FIELD_CACHE_KEY = 'tuptakip_field_cache_v1';
+const FIELD_CACHE_KEY = 'tuptakip_field_cache_v2';
+const LEGACY_FIELD_CACHE_KEY = 'tuptakip_field_cache_v1';
 const OPERATOR_KEY = 'tuptakip_operator_profile_v1';
 
 interface CachedFieldData {
@@ -52,6 +53,35 @@ export interface SaveTransferInput {
   items: DepotTransferItem[];
 }
 
+export interface UpdateCustomerInput {
+  code?: string;
+  name?: string;
+  category?: Customer['category'];
+  city?: string;
+  phone?: string;
+  balance_tl?: number;
+}
+
+export interface UpdateDocumentInput {
+  doc_type?: FieldDocumentType;
+  doc_no?: string;
+  customer_id?: string;
+  customer_code?: string;
+  customer_name?: string;
+  vehicle_plate?: string;
+  operator_name?: string;
+  items?: FieldDocumentItem[];
+  notes?: string;
+}
+
+export interface UpdateTransferInput {
+  doc_no?: string;
+  source_location?: string;
+  target_location?: string;
+  operator_name?: string;
+  items?: DepotTransferItem[];
+}
+
 interface FieldContextValue {
   customers: Customer[];
   documents: FieldDocument[];
@@ -66,9 +96,14 @@ interface FieldContextValue {
     transfers: number;
   }>;
   addCustomer: (input: CreateCustomerInput) => Promise<Customer>;
+  updateCustomer: (id: string, patch: UpdateCustomerInput) => Promise<Customer | null>;
+  deleteCustomer: (id: string) => Promise<void>;
   saveFieldDocument: (input: SaveDocumentInput) => Promise<FieldDocument>;
+  updateFieldDocument: (docId: string, patch: UpdateDocumentInput) => Promise<FieldDocument | null>;
   deleteFieldDocument: (docId: string) => Promise<void>;
   saveDepotTransfer: (input: SaveTransferInput) => Promise<DepotTransfer>;
+  updateDepotTransfer: (transferId: string, patch: UpdateTransferInput) => Promise<DepotTransfer | null>;
+  deleteDepotTransfer: (transferId: string) => Promise<void>;
 }
 
 const FieldContext = createContext<FieldContextValue | null>(null);
@@ -82,6 +117,7 @@ function makeId(prefix: string): string {
 
 function loadCachedField(): CachedFieldData {
   try {
+    localStorage.removeItem(LEGACY_FIELD_CACHE_KEY);
     const raw = localStorage.getItem(FIELD_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CachedFieldData>;
@@ -109,6 +145,13 @@ function loadOperatorProfile(): OperatorProfile {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<OperatorProfile>;
       if (parsed.name && parsed.vehicle_plate) {
+        const isLegacySample =
+          parsed.name.trim().toLocaleUpperCase('tr-TR') === 'COŞKUN ÇİL' ||
+          parsed.vehicle_plate.trim().toUpperCase() === '34FIU772';
+        if (isLegacySample) {
+          localStorage.removeItem(OPERATOR_KEY);
+          return DEFAULT_OPERATOR_PROFILE;
+        }
         return {
           name: parsed.name,
           branch: parsed.branch || DEFAULT_OPERATOR_PROFILE.branch,
@@ -269,6 +312,65 @@ export function FieldProvider({ children }: { children: React.ReactNode }) {
     [pushToast]
   );
 
+  const updateCustomer = useCallback(
+    async (id: string, patch: UpdateCustomerInput): Promise<Customer | null> => {
+      const existing = customers.find((c) => c.id === id);
+      if (!existing) return null;
+      const optimistic: Customer = {
+        ...existing,
+        code: patch.code?.trim().toUpperCase() || existing.code,
+        name: patch.name?.trim().toLocaleUpperCase('tr-TR') || existing.name,
+        category: patch.category ?? existing.category,
+        city: patch.city !== undefined ? patch.city.trim() : existing.city,
+        phone: patch.phone !== undefined ? patch.phone.trim() : existing.phone,
+        balance_tl: patch.balance_tl !== undefined ? Number(patch.balance_tl) : existing.balance_tl
+      };
+      setCustomers((prev) => prev.map((c) => (c.id === id ? optimistic : c)));
+      try {
+        const res = await apiJson<{ customer: Customer }>(`/api/customers/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch)
+        });
+        if (res.customer && mountedRef.current) {
+          setCustomers((prev) => prev.map((c) => (c.id === id ? res.customer : c)));
+          pushToast({
+            tone: 'success',
+            title: 'Cari Hesap Güncellendi',
+            description: `${res.customer.code}-${res.customer.name}`
+          });
+          return res.customer;
+        }
+      } catch {
+        pushToast({
+          tone: 'warning',
+          title: 'Cari Yerelde Güncellendi',
+          description: 'Bulut bağlantısı sağlanamadı.'
+        });
+      }
+      return optimistic;
+    },
+    [customers, pushToast]
+  );
+
+  const deleteCustomer = useCallback(
+    async (id: string) => {
+      setCustomers((prev) => prev.filter((c) => c.id !== id));
+      try {
+        await apiJson<{ deleted: string }>(`/api/customers/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        });
+        pushToast({
+          tone: 'info',
+          title: 'Cari Hesap Silindi',
+          description: 'Kayıt bulut veritabanından kaldırıldı.'
+        });
+      } catch {
+        // ignore
+      }
+    },
+    [pushToast]
+  );
+
   const saveFieldDocument = useCallback(
     async (input: SaveDocumentInput): Promise<FieldDocument> => {
       const operatorLabel = `${operatorProfile.name} - ${operatorProfile.branch}`;
@@ -338,6 +440,52 @@ export function FieldProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [operatorProfile, applyServerCylinders, pushToast]
+  );
+
+  const updateFieldDocument = useCallback(
+    async (docId: string, patch: UpdateDocumentInput): Promise<FieldDocument | null> => {
+      const existing = documents.find((d) => d.id === docId);
+      if (!existing) return null;
+      const nextItems = patch.items ?? existing.items;
+      const optimistic: FieldDocument = {
+        ...existing,
+        doc_type: patch.doc_type ?? existing.doc_type,
+        doc_no: patch.doc_no?.trim() || existing.doc_no,
+        customer_id: patch.customer_id ?? existing.customer_id,
+        customer_code: patch.customer_code?.trim() || existing.customer_code,
+        customer_name: patch.customer_name?.trim() || existing.customer_name,
+        vehicle_plate: patch.vehicle_plate?.trim() || existing.vehicle_plate,
+        operator_name: patch.operator_name?.trim() || existing.operator_name,
+        items: nextItems,
+        verilen_count: nextItems.filter((i) => i.direction === 'verilen').length,
+        alinan_count: nextItems.filter((i) => i.direction === 'alinan').length,
+        notes: patch.notes !== undefined ? patch.notes.trim() || undefined : existing.notes
+      };
+      setDocuments((prev) => prev.map((d) => (d.id === docId ? optimistic : d)));
+      try {
+        const res = await apiJson<{ document: FieldDocument }>(`/api/documents/${encodeURIComponent(docId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch)
+        });
+        if (res.document && mountedRef.current) {
+          setDocuments((prev) => prev.map((d) => (d.id === docId ? res.document : d)));
+          pushToast({
+            tone: 'success',
+            title: 'Evrak Kaydı Güncellendi',
+            description: `Evrak No: ${res.document.doc_no}`
+          });
+          return res.document;
+        }
+      } catch {
+        pushToast({
+          tone: 'warning',
+          title: 'Evrak Yerelde Güncellendi',
+          description: 'Bulut bağlantısı sağlanamadı.'
+        });
+      }
+      return optimistic;
+    },
+    [documents, pushToast]
   );
 
   const deleteFieldDocument = useCallback(
@@ -417,6 +565,69 @@ export function FieldProvider({ children }: { children: React.ReactNode }) {
     [operatorProfile, applyServerCylinders, pushToast]
   );
 
+  const updateDepotTransfer = useCallback(
+    async (transferId: string, patch: UpdateTransferInput): Promise<DepotTransfer | null> => {
+      const existing = transfers.find((t) => t.id === transferId);
+      if (!existing) return null;
+      const nextItems = patch.items ?? existing.items;
+      const optimistic: DepotTransfer = {
+        ...existing,
+        doc_no: patch.doc_no?.trim() || existing.doc_no,
+        source_location: patch.source_location?.trim() || existing.source_location,
+        target_location: patch.target_location?.trim() || existing.target_location,
+        operator_name: patch.operator_name?.trim() || existing.operator_name,
+        items: nextItems,
+        total_count: nextItems.length
+      };
+      setTransfers((prev) => prev.map((t) => (t.id === transferId ? optimistic : t)));
+      try {
+        const res = await apiJson<{ transfer: DepotTransfer }>(
+          `/api/transfers/${encodeURIComponent(transferId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(patch)
+          }
+        );
+        if (res.transfer && mountedRef.current) {
+          setTransfers((prev) => prev.map((t) => (t.id === transferId ? res.transfer : t)));
+          pushToast({
+            tone: 'success',
+            title: 'Transfer Kaydı Güncellendi',
+            description: `${res.transfer.doc_no}`
+          });
+          return res.transfer;
+        }
+      } catch {
+        pushToast({
+          tone: 'warning',
+          title: 'Transfer Yerelde Güncellendi',
+          description: 'Bulut bağlantısı sağlanamadı.'
+        });
+      }
+      return optimistic;
+    },
+    [transfers, pushToast]
+  );
+
+  const deleteDepotTransfer = useCallback(
+    async (transferId: string) => {
+      setTransfers((prev) => prev.filter((t) => t.id !== transferId));
+      try {
+        await apiJson<{ deleted: string }>(`/api/transfers/${encodeURIComponent(transferId)}`, {
+          method: 'DELETE'
+        });
+        pushToast({
+          tone: 'info',
+          title: 'Transfer Kaydı Silindi',
+          description: 'Kayıt bulut veritabanından kaldırıldı.'
+        });
+      } catch {
+        // ignore
+      }
+    },
+    [pushToast]
+  );
+
   const value = useMemo<FieldContextValue>(
     () => ({
       customers,
@@ -427,9 +638,14 @@ export function FieldProvider({ children }: { children: React.ReactNode }) {
       updateOperatorProfile,
       refreshFieldFromCloud,
       addCustomer,
+      updateCustomer,
+      deleteCustomer,
       saveFieldDocument,
+      updateFieldDocument,
       deleteFieldDocument,
-      saveDepotTransfer
+      saveDepotTransfer,
+      updateDepotTransfer,
+      deleteDepotTransfer
     }),
     [
       customers,
@@ -440,9 +656,14 @@ export function FieldProvider({ children }: { children: React.ReactNode }) {
       updateOperatorProfile,
       refreshFieldFromCloud,
       addCustomer,
+      updateCustomer,
+      deleteCustomer,
       saveFieldDocument,
+      updateFieldDocument,
       deleteFieldDocument,
-      saveDepotTransfer
+      saveDepotTransfer,
+      updateDepotTransfer,
+      deleteDepotTransfer
     ]
   );
 

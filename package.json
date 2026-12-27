@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "powershell -NoProfile -Command \"$env:VITE_APP_SURFACE='web'; npx vite --port 5173\"",
+    "dev:mobile": "powershell -NoProfile -Command \"$env:VITE_APP_SURFACE='mobile'; npx vite --port 5174\"",
     "build": "tsc -b && vite build",
     "deploy": "cf deploy",
     "typecheck": "tsc --noEmit",

@@ -17,11 +17,6 @@ import {
 } from '../src/types/field';
 import { evaluateReadingAnomaly, formatTR } from '../src/lib/physics';
 import { createSeedCylinders } from '../src/lib/seedData';
-import {
-  createSeedCustomers,
-  createSeedDocuments,
-  createSeedTransfers
-} from '../src/lib/fieldSeedData';
 
 interface D1PreparedStatementLike {
   bind(...values: unknown[]): D1PreparedStatementLike;
@@ -35,8 +30,91 @@ interface D1DatabaseLike {
   batch<T = unknown>(statements: D1PreparedStatementLike[]): Promise<T[]>;
 }
 
+interface AssetsFetcherLike {
+  fetch(request: Request): Promise<Response>;
+}
+
 interface WorkerEnv {
   DB: D1DatabaseLike;
+  ASSETS?: AssetsFetcherLike;
+  WEB_ALLOWED_IPS?: string;
+}
+
+const RESTRICTED_WEB_HOSTS = new Set(['tuptakip.app', 'www.tuptakip.app']);
+
+function parseAllowedIps(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\s]+/)
+    .map((ip) => ip.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function renderForbiddenHtml(clientIp: string): Response {
+  const safeIp = clientIp.replace(/[<>&"']/g, '');
+  const html = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Erişim Kısıtlı — TüpTakip</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .card { max-width: 440px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 20px; padding: 32px; text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(239,68,68,0.18); color: #fca5a5; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+    h1 { margin: 16px 0 8px; font-size: 22px; font-weight: 800; }
+    p { margin: 0; color: #94a3b8; font-size: 14px; line-height: 1.6; }
+    .ip { margin-top: 20px; padding: 10px 14px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">403 • ERİŞİM KISITLI</span>
+    <h1>Yetkisiz Erişim</h1>
+    <p>TüpTakip Web Yönetim Paneli yalnızca yetkili bilgisayar IP adresinden erişime açıktır.</p>
+    <div class="ip">İstek IP: ${safeIp || 'Bilinmiyor'}</div>
+  </div>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 403,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store'
+    }
+  });
+}
+
+function renderStaticPublicInfoPage(kind: 'privacy' | 'support'): Response {
+  const title = kind === 'privacy' ? 'Gizlilik Politikası — TüpTakip' : 'Destek — TüpTakip';
+  const heading = kind === 'privacy' ? 'TüpTakip Gizlilik Politikası' : 'TüpTakip Teknik Destek';
+  const body =
+    kind === 'privacy'
+      ? '<p>TüpTakip uygulaması kamera iznini yalnızca gaz tüpleri üzerindeki QR kod, Data Matrix ve barkod etiketlerini okumak için kullanır. Kamera görüntüsü kaydedilmez veya üçüncü taraflarla paylaşılmaz.</p><p>Tüp envanter, irsaliye ve transfer kayıtları kurum içi operasyon takibi amacıyla güvenli bulut veritabanında saklanır.</p>'
+      : '<p>TüpTakip mobil uygulaması ve kurumsal kayıt takibi ile ilgili teknik destek talepleriniz için bizimle iletişime geçebilirsiniz.</p><p>E-posta: <a href="mailto:ogulcankaratas185@gmail.com" style="color:#fb923c">ogulcankaratas185@gmail.com</a></p>';
+  const html = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title}</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; padding: 40px 20px; }
+    main { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; line-height: 1.7; }
+    h1 { margin-top: 0; font-size: 24px; }
+  </style>
+</head>
+<body>
+  <main><h1>${heading}</h1>${body}</main>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600'
+    }
+  });
 }
 
 interface CylinderRow {
@@ -370,27 +448,6 @@ async function seedDatabase(db: D1DatabaseLike): Promise<void> {
   await db.batch(stmts);
 }
 
-async function seedFieldTables(db: D1DatabaseLike): Promise<void> {
-  const custCount = await db.prepare('SELECT COUNT(*) AS cnt FROM customers').first<{ cnt: number }>();
-  if (!custCount || Number(custCount.cnt) === 0) {
-    await db.batch(createSeedCustomers().map((c) => buildInsertCustomerStmt(db, c)));
-  }
-
-  const docCount = await db
-    .prepare('SELECT COUNT(*) AS cnt FROM field_documents')
-    .first<{ cnt: number }>();
-  if (!docCount || Number(docCount.cnt) === 0) {
-    await db.batch(createSeedDocuments().map((d) => buildInsertDocumentStmt(db, d)));
-  }
-
-  const trfCount = await db
-    .prepare('SELECT COUNT(*) AS cnt FROM depot_transfers')
-    .first<{ cnt: number }>();
-  if (!trfCount || Number(trfCount.cnt) === 0) {
-    await db.batch(createSeedTransfers().map((t) => buildInsertTransferStmt(db, t)));
-  }
-}
-
 async function fetchFieldBootstrap(db: D1DatabaseLike): Promise<{
   customers: Customer[];
   documents: FieldDocument[];
@@ -465,8 +522,8 @@ async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
       customer_id TEXT NOT NULL,
       customer_code TEXT NOT NULL,
       customer_name TEXT NOT NULL,
-      vehicle_plate TEXT NOT NULL DEFAULT '34FIU772',
-      operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+      vehicle_plate TEXT NOT NULL DEFAULT 'ARAÇ-01',
+      operator_name TEXT NOT NULL DEFAULT 'OPERATÖR - MERKEZ',
       items_json TEXT NOT NULL DEFAULT '[]',
       verilen_count INTEGER NOT NULL DEFAULT 0,
       alinan_count INTEGER NOT NULL DEFAULT 0,
@@ -478,7 +535,7 @@ async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
       doc_no TEXT NOT NULL,
       source_location TEXT NOT NULL,
       target_location TEXT NOT NULL,
-      operator_name TEXT NOT NULL DEFAULT 'COŞKUN ÇİL - KARTAL',
+      operator_name TEXT NOT NULL DEFAULT 'OPERATÖR - MERKEZ',
       items_json TEXT NOT NULL DEFAULT '[]',
       total_count INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -489,7 +546,6 @@ async function ensureSchemaAndSeed(db: D1DatabaseLike): Promise<void> {
   if (!countRow || Number(countRow.cnt) === 0) {
     await seedDatabase(db);
   }
-  await seedFieldTables(db);
 }
 
 async function fetchAllCylinders(db: D1DatabaseLike): Promise<Cylinder[]> {
@@ -540,10 +596,37 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const startMs = Date.now();
     const url = new URL(request.url);
+    const hostname = url.hostname.toLowerCase();
     const path = url.pathname;
     const method = request.method.toUpperCase();
 
+    // tuptakip.app / www.tuptakip.app IP kısıtlaması (app.tuptakip.app mobil erişimi açık kalır)
+    if (RESTRICTED_WEB_HOSTS.has(hostname)) {
+      const allowedIps = parseAllowedIps(env.WEB_ALLOWED_IPS);
+      if (allowedIps.length > 0) {
+        const clientIp = (request.headers.get('CF-Connecting-IP') ?? '').trim().toLowerCase();
+        if (!clientIp || !allowedIps.includes(clientIp)) {
+          if (path === '/privacy' || path === '/privacy/') {
+            return renderStaticPublicInfoPage('privacy');
+          }
+          if (path === '/support' || path === '/support/') {
+            return renderStaticPublicInfoPage('support');
+          }
+          if (path.startsWith('/api/')) {
+            return jsonResponse(
+              { error: 'Erişim reddedildi: Bu IP adresi web paneli için yetkili değil.' },
+              403
+            );
+          }
+          return renderForbiddenHtml(clientIp);
+        }
+      }
+    }
+
     if (!path.startsWith('/api/')) {
+      if (env.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
       return jsonResponse({ error: 'Not Found' }, 404);
     }
 
@@ -617,6 +700,65 @@ export default {
         return jsonResponse({ customer }, 201);
       }
 
+      // PATCH /api/customers/:id
+      if (method === 'PATCH' && path.startsWith('/api/customers/')) {
+        const custId = decodeURIComponent(path.replace(/^\/api\/customers\//, '')).trim();
+        const existing = await env.DB
+          .prepare('SELECT * FROM customers WHERE id = ?')
+          .bind(custId)
+          .first<CustomerRow>();
+        if (!existing) {
+          status = 404;
+          return jsonResponse({ error: 'Cari kayıt bulunamadı.' }, 404);
+        }
+        const body = await readJsonBody<{
+          code?: string;
+          name?: string;
+          category?: Customer['category'];
+          city?: string;
+          phone?: string;
+          balance_tl?: number;
+        }>(request);
+
+        const nextCode = (body.code?.trim().toUpperCase() || existing.code).replace(/\s+/g, '');
+        const nextName = (body.name?.trim().toLocaleUpperCase('tr-TR') || existing.name);
+        const nextCategory: Customer['category'] =
+          body.category === 'Medikal' || body.category === 'Endüstriyel' || body.category === 'Bireysel'
+            ? body.category
+            : existing.category;
+        const nextCity = body.city !== undefined ? body.city.trim() : existing.city;
+        const nextPhone = body.phone !== undefined ? body.phone.trim() : existing.phone;
+        const nextBalance =
+          body.balance_tl !== undefined && Number.isFinite(Number(body.balance_tl))
+            ? Number(body.balance_tl)
+            : Number(existing.balance_tl || 0);
+
+        await env.DB
+          .prepare(
+            `UPDATE customers SET code = ?, name = ?, category = ?, city = ?, phone = ?, balance_tl = ? WHERE id = ?`
+          )
+          .bind(nextCode, nextName, nextCategory, nextCity, nextPhone, nextBalance, custId)
+          .run();
+
+        const updated: Customer = {
+          id: custId,
+          code: nextCode,
+          name: nextName,
+          category: nextCategory,
+          city: nextCity,
+          phone: nextPhone,
+          balance_tl: nextBalance
+        };
+        return jsonResponse({ customer: updated });
+      }
+
+      // DELETE /api/customers/:id
+      if (method === 'DELETE' && path.startsWith('/api/customers/')) {
+        const custId = decodeURIComponent(path.replace(/^\/api\/customers\//, '')).trim();
+        await env.DB.prepare('DELETE FROM customers WHERE id = ?').bind(custId).run();
+        return jsonResponse({ deleted: custId });
+      }
+
       // GET /api/documents
       if (method === 'GET' && path === '/api/documents') {
         const typeFilter = url.searchParams.get('type');
@@ -657,8 +799,8 @@ export default {
         const items = Array.isArray(body.items) ? body.items : [];
         const timestamp = new Date().toISOString();
         const docNo = body.doc_no?.trim() || generateDocNo(body.doc_type);
-        const vehiclePlate = body.vehicle_plate?.trim() || '34FIU772';
-        const operatorName = body.operator_name?.trim() || 'COŞKUN ÇİL - KARTAL';
+        const vehiclePlate = body.vehicle_plate?.trim() || 'ARAÇ-01';
+        const operatorName = body.operator_name?.trim() || 'OPERATÖR - MERKEZ';
 
         const doc: FieldDocument = {
           id: `doc-${crypto.randomUUID()}`,
@@ -825,6 +967,86 @@ export default {
         );
       }
 
+      // PATCH /api/documents/:id
+      if (method === 'PATCH' && path.startsWith('/api/documents/')) {
+        const docId = decodeURIComponent(path.replace(/^\/api\/documents\//, '')).trim();
+        const existing = await env.DB
+          .prepare('SELECT * FROM field_documents WHERE id = ?')
+          .bind(docId)
+          .first<FieldDocumentRow>();
+        if (!existing) {
+          status = 404;
+          return jsonResponse({ error: 'Evrak kaydı bulunamadı.' }, 404);
+        }
+        const body = await readJsonBody<{
+          doc_type?: FieldDocumentType;
+          doc_no?: string;
+          customer_id?: string;
+          customer_code?: string;
+          customer_name?: string;
+          vehicle_plate?: string;
+          operator_name?: string;
+          items?: FieldDocumentItem[];
+          notes?: string;
+        }>(request);
+
+        const nextType =
+          body.doc_type && DOCUMENT_TYPE_META[body.doc_type] ? body.doc_type : existing.doc_type;
+        const nextDocNo = body.doc_no?.trim() || existing.doc_no;
+        const nextCustomerId = body.customer_id?.trim() || existing.customer_id;
+        const nextCustomerCode = body.customer_code?.trim() || existing.customer_code;
+        const nextCustomerName = body.customer_name?.trim() || existing.customer_name;
+        const nextVehicle = body.vehicle_plate?.trim() || existing.vehicle_plate;
+        const nextOperator = body.operator_name?.trim() || existing.operator_name;
+        const nextItems = Array.isArray(body.items)
+          ? body.items
+          : safeParseJsonArray<FieldDocumentItem>(existing.items_json);
+        const nextNotes = body.notes !== undefined ? body.notes.trim() || null : existing.notes;
+        const verilenCount = nextItems.filter((i) => i.direction === 'verilen').length;
+        const alinanCount = nextItems.filter((i) => i.direction === 'alinan').length;
+
+        await env.DB
+          .prepare(
+            `UPDATE field_documents SET
+              doc_type = ?, doc_no = ?, customer_id = ?, customer_code = ?, customer_name = ?,
+              vehicle_plate = ?, operator_name = ?, items_json = ?,
+              verilen_count = ?, alinan_count = ?, notes = ?
+            WHERE id = ?`
+          )
+          .bind(
+            nextType,
+            nextDocNo,
+            nextCustomerId,
+            nextCustomerCode,
+            nextCustomerName,
+            nextVehicle,
+            nextOperator,
+            JSON.stringify(nextItems),
+            verilenCount,
+            alinanCount,
+            nextNotes,
+            docId
+          )
+          .run();
+
+        const updated: FieldDocument = {
+          id: docId,
+          doc_type: nextType,
+          doc_no: nextDocNo,
+          customer_id: nextCustomerId,
+          customer_code: nextCustomerCode,
+          customer_name: nextCustomerName,
+          vehicle_plate: nextVehicle,
+          operator_name: nextOperator,
+          items: nextItems,
+          verilen_count: verilenCount,
+          alinan_count: alinanCount,
+          notes: nextNotes ?? undefined,
+          created_at: existing.created_at
+        };
+        return jsonResponse({ document: updated });
+      }
+
       // DELETE /api/documents/:id
       if (method === 'DELETE' && path.startsWith('/api/documents/')) {
         const docId = decodeURIComponent(path.replace(/^\/api\/documents\//, '')).trim();
@@ -878,7 +1100,7 @@ export default {
           doc_no: docNo,
           source_location: sourceLoc,
           target_location: targetLoc,
-          operator_name: body.operator_name?.trim() || 'COŞKUN ÇİL - KARTAL',
+          operator_name: body.operator_name?.trim() || 'OPERATÖR - MERKEZ',
           items,
           total_count: items.length,
           created_at: timestamp
@@ -912,6 +1134,63 @@ export default {
           },
           201
         );
+      }
+
+      // PATCH /api/transfers/:id
+      if (method === 'PATCH' && path.startsWith('/api/transfers/')) {
+        const trfId = decodeURIComponent(path.replace(/^\/api\/transfers\//, '')).trim();
+        const existing = await env.DB
+          .prepare('SELECT * FROM depot_transfers WHERE id = ?')
+          .bind(trfId)
+          .first<DepotTransferRow>();
+        if (!existing) {
+          status = 404;
+          return jsonResponse({ error: 'Transfer kaydı bulunamadı.' }, 404);
+        }
+        const body = await readJsonBody<{
+          doc_no?: string;
+          source_location?: string;
+          target_location?: string;
+          operator_name?: string;
+          items?: DepotTransferItem[];
+        }>(request);
+
+        const nextDocNo = body.doc_no?.trim() || existing.doc_no;
+        const nextSource = body.source_location?.trim() || existing.source_location;
+        const nextTarget = body.target_location?.trim() || existing.target_location;
+        const nextOperator = body.operator_name?.trim() || existing.operator_name;
+        const nextItems = Array.isArray(body.items)
+          ? body.items
+          : safeParseJsonArray<DepotTransferItem>(existing.items_json);
+
+        await env.DB
+          .prepare(
+            `UPDATE depot_transfers SET
+              doc_no = ?, source_location = ?, target_location = ?, operator_name = ?,
+              items_json = ?, total_count = ?
+            WHERE id = ?`
+          )
+          .bind(nextDocNo, nextSource, nextTarget, nextOperator, JSON.stringify(nextItems), nextItems.length, trfId)
+          .run();
+
+        const updated: DepotTransfer = {
+          id: trfId,
+          doc_no: nextDocNo,
+          source_location: nextSource,
+          target_location: nextTarget,
+          operator_name: nextOperator,
+          items: nextItems,
+          total_count: nextItems.length,
+          created_at: existing.created_at
+        };
+        return jsonResponse({ transfer: updated });
+      }
+
+      // DELETE /api/transfers/:id
+      if (method === 'DELETE' && path.startsWith('/api/transfers/')) {
+        const trfId = decodeURIComponent(path.replace(/^\/api\/transfers\//, '')).trim();
+        await env.DB.prepare('DELETE FROM depot_transfers WHERE id = ?').bind(trfId).run();
+        return jsonResponse({ deleted: trfId });
       }
 
       // GET /api/cylinders
@@ -1103,7 +1382,6 @@ export default {
           env.DB.prepare('DELETE FROM customers')
         ]);
         await seedDatabase(env.DB);
-        await seedFieldTables(env.DB);
         const bootstrap = await fetchFieldBootstrap(env.DB);
         return jsonResponse({
           cylinders: await fetchAllCylinders(env.DB),
@@ -1125,6 +1403,105 @@ export default {
       if (!target) {
         status = 404;
         return jsonResponse({ error: `${qrParam} kodlu tüp bulunamadı.` }, 404);
+      }
+
+      // PATCH /api/cylinders/:qr_code (general web backoffice edit)
+      if (method === 'PATCH' && !action) {
+        const body = await readJsonBody<{
+          gas_type?: GasType;
+          water_volume_liters?: number;
+          max_pressure_bar?: number;
+          tare_weight_kg?: number;
+          z_factor?: number;
+          status?: CylinderStatus;
+          location?: string;
+          recorded_pressure_bar?: number | null;
+          recorded_gross_weight_kg?: number | null;
+          notes?: string;
+        }>(request);
+
+        const nextGasType = body.gas_type && GAS_SPECS[body.gas_type] ? body.gas_type : target.gas_type;
+        const spec = GAS_SPECS[nextGasType];
+        const nextCategory = spec.category;
+        const nextWaterVol =
+          body.water_volume_liters !== undefined && Number(body.water_volume_liters) > 0
+            ? Number(body.water_volume_liters)
+            : target.water_volume_liters;
+        const nextMaxBar =
+          body.max_pressure_bar !== undefined && Number(body.max_pressure_bar) > 0
+            ? Number(body.max_pressure_bar)
+            : target.max_pressure_bar;
+        const nextTare =
+          body.tare_weight_kg !== undefined && Number(body.tare_weight_kg) > 0
+            ? Number(body.tare_weight_kg)
+            : target.tare_weight_kg;
+        const nextZ =
+          body.z_factor !== undefined && Number(body.z_factor) >= 0.5
+            ? Number(body.z_factor)
+            : target.z_factor;
+        const nextStatus: CylinderStatus =
+          body.status === 'Depoda Dolu' || body.status === 'Kullanımda' || body.status === 'Boş'
+            ? body.status
+            : target.status;
+        const nextLocation = body.location?.trim() || target.location;
+        const nextNotes = body.notes !== undefined ? body.notes.trim() || null : target.notes ?? null;
+
+        const nextPressure =
+          nextCategory === 'compressed'
+            ? body.recorded_pressure_bar !== undefined
+              ? body.recorded_pressure_bar
+              : target.recorded_pressure_bar ?? (nextStatus === 'Boş' ? 0 : nextMaxBar)
+            : null;
+        const nextGross =
+          nextCategory === 'liquefied'
+            ? body.recorded_gross_weight_kg !== undefined
+              ? body.recorded_gross_weight_kg
+              : target.recorded_gross_weight_kg ?? nextTare
+            : null;
+
+        const timestamp = new Date().toISOString();
+        const log: CylinderLog = {
+          id: `log-${crypto.randomUUID()}`,
+          timestamp,
+          type: 'status_change',
+          title: 'Web Yönetim Panelinden Düzenlendi',
+          details: `${nextGasType}, ${nextWaterVol} L, ${nextStatus}, Konum: ${nextLocation}.`,
+          recordedPressureBar: nextPressure ?? undefined,
+          recordedGrossWeightKg: nextGross ?? undefined,
+          location: nextLocation
+        };
+
+        await env.DB.batch([
+          env.DB
+            .prepare(
+              `UPDATE cylinders SET
+                gas_type = ?, category = ?, water_volume_liters = ?, max_pressure_bar = ?,
+                tare_weight_kg = ?, z_factor = ?, status = ?, location = ?,
+                recorded_pressure_bar = ?, recorded_gross_weight_kg = ?,
+                session_started_at = ?, notes = ?, updated_at = ?
+              WHERE id = ?`
+            )
+            .bind(
+              nextGasType,
+              nextCategory,
+              nextWaterVol,
+              nextMaxBar,
+              nextTare,
+              nextZ,
+              nextStatus,
+              nextLocation,
+              nextPressure,
+              nextGross,
+              nextStatus === 'Kullanımda' ? target.session_started_at ?? timestamp : null,
+              nextNotes,
+              timestamp,
+              target.id
+            ),
+          buildInsertLogStmt(env.DB, target.id, log)
+        ]);
+
+        const updated = await fetchCylinderByQr(env.DB, target.qr_code);
+        return jsonResponse({ cylinder: updated });
       }
 
       // DELETE /api/cylinders/:qr_code

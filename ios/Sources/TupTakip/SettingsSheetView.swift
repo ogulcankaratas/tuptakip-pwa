@@ -14,7 +14,7 @@ struct SettingsSheetView: View {
         NavigationStack {
             Form {
                 Section("Sunucu Bağlantısı") {
-                    TextField("https://tuptakip.app", text: $urlDraft)
+                    TextField("https://app.tuptakip.app", text: $urlDraft)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

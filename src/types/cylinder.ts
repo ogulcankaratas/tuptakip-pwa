@@ -267,9 +267,9 @@ export const LOCATION_GROUPS = [
 ] as const;
 
 export const PRESET_LOCATIONS = [
-  '34FIU772',
+  'ARAÇ-01',
   'Ana Depo',
-  'Kartal Şube Deposu',
+  'Şube Deposu',
   'Dolum Tesisi',
   'Acil Servis',
   'Yoğun Bakım',

@@ -101,7 +101,7 @@ jobs:
               "contactLastName": rd_attrs.get("contactLastName") or "Karatas",
               "contactEmail": rd_attrs.get("contactEmail") or "ogulcankaratas185@gmail.com",
               "demoAccountRequired": False,
-              "notes": "No sign-in required. The app opens directly to https://tuptakip.app for gas cylinder QR and barcode tracking.",
+              "notes": "No sign-in required. The app opens directly to https://app.tuptakip.app for gas cylinder QR and barcode tracking.",
           }
           if input_phone:
               patch_rd["contactPhone"] = input_phone

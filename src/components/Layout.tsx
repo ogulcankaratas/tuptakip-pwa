@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Cloud, CloudOff, RefreshCw, Settings, X } from 'lucide-react';
+import { AlertTriangle, Cloud, CloudOff, Monitor, RefreshCw, Settings, X } from 'lucide-react';
 import { useCylinders } from '../store/CylinderContext';
 import { computeLiveTelemetry } from '../lib/physics';
 import { useLiveNow } from '../hooks/useLiveNow';
+import { isLocalDevHost, switchDevSurface } from '../lib/appSurface';
 import {
   isIosNativeApp,
   notifyNativeAppReady,
@@ -127,6 +128,17 @@ export const Layout: React.FC = () => {
 
           <div className="flex items-center gap-1.5">
             <TopAlertPill />
+            {!iosNative && isLocalDevHost() && (
+              <button
+                type="button"
+                onClick={() => switchDevSurface('web')}
+                title="Yerel önizlemede Web Yönetim Paneline geç"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold"
+              >
+                <Monitor className="w-3 h-3" />
+                Web
+              </button>
+            )}
             {iosNative && (
               <button
                 type="button"

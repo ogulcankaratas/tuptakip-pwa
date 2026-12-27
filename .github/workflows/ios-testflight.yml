@@ -8,18 +8,18 @@ on:
         required: false
         default: '2.0.0'
       runner:
-        description: 'macOS Runner (iOS 27 SDK için xcode-27 önerilir)'
+        description: 'macOS Runner (macos-26-intel doğrulanmış çalışan runner)'
         required: false
         type: choice
-        default: 'xcode-27'
+        default: 'macos-26-intel'
         options:
-          - 'xcode-27'
           - 'macos-26-intel'
+          - 'macos-15-intel'
 
 jobs:
   upload-testflight:
     name: Build, Sign & Upload to TestFlight
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     steps:
       - name: Select Xcode 27+ (iOS 27 SDK)
         run: |

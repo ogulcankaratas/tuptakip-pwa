@@ -46,6 +46,19 @@ export interface UpdateReadingInput {
   startOrKeepActive: boolean;
 }
 
+export interface UpdateCylinderInput {
+  gas_type?: GasType;
+  water_volume_liters?: number;
+  max_pressure_bar?: number;
+  tare_weight_kg?: number;
+  z_factor?: number;
+  status?: CylinderStatus;
+  location?: string;
+  recorded_pressure_bar?: number | null;
+  recorded_gross_weight_kg?: number | null;
+  notes?: string;
+}
+
 interface CylinderContextValue {
   cylinders: Cylinder[];
   syncState: SyncState;
@@ -58,6 +71,7 @@ interface CylinderContextValue {
   getByQr: (qrCode: string) => Cylinder | undefined;
   recordOpticalScan: (qrCode: string, rawQrValue: string, formatLabel: OpticalFormatLabel) => void;
   updateReadingAndSession: (input: UpdateReadingInput) => AnomalyCheckResult | null;
+  updateCylinder: (qrCode: string, patch: UpdateCylinderInput) => Promise<Cylinder | null>;
   changeLocation: (qrCode: string, newLocation: string) => void;
   markAsEmpty: (qrCode: string) => void;
   markAsFullInStock: (qrCode: string, location?: string) => void;
@@ -382,6 +396,76 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       }
 
       return anomalyCheck;
+    },
+    [cylinders, pushToast, replaceCylinder]
+  );
+
+  const updateCylinder = useCallback(
+    async (qrCode: string, patch: UpdateCylinderInput): Promise<Cylinder | null> => {
+      const normalized = qrCode.trim().toUpperCase();
+      const target = cylinders.find((c) => c.qr_code.toUpperCase() === normalized);
+      if (!target) return null;
+
+      const nextGas = patch.gas_type && GAS_SPECS[patch.gas_type] ? patch.gas_type : target.gas_type;
+      const spec = GAS_SPECS[nextGas];
+      const nextStatus = patch.status ?? target.status;
+      const timestamp = new Date().toISOString();
+
+      const optimistic: Cylinder = {
+        ...target,
+        gas_type: nextGas,
+        category: spec.category,
+        water_volume_liters: patch.water_volume_liters ?? target.water_volume_liters,
+        max_pressure_bar: patch.max_pressure_bar ?? target.max_pressure_bar,
+        tare_weight_kg: patch.tare_weight_kg ?? target.tare_weight_kg,
+        z_factor: patch.z_factor ?? target.z_factor,
+        status: nextStatus,
+        location: patch.location?.trim() || target.location,
+        recorded_pressure_bar:
+          spec.category === 'compressed'
+            ? patch.recorded_pressure_bar !== undefined
+              ? patch.recorded_pressure_bar
+              : target.recorded_pressure_bar
+            : null,
+        recorded_gross_weight_kg:
+          spec.category === 'liquefied'
+            ? patch.recorded_gross_weight_kg !== undefined
+              ? patch.recorded_gross_weight_kg
+              : target.recorded_gross_weight_kg
+            : null,
+        session_started_at: nextStatus === 'Kullanımda' ? target.session_started_at ?? timestamp : null,
+        notes: patch.notes !== undefined ? patch.notes.trim() || undefined : target.notes
+      };
+
+      replaceCylinder(optimistic);
+      setSyncState('syncing');
+
+      try {
+        const res = await apiJson<{ cylinder: Cylinder }>(
+          `/api/cylinders/${encodeURIComponent(target.qr_code)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(patch)
+          }
+        );
+        if (res.cylinder) {
+          replaceCylinder(res.cylinder);
+          pushToast({
+            tone: 'success',
+            title: 'Tüp Kaydı Güncellendi',
+            description: `${res.cylinder.qr_code} bulutta kaydedildi.`
+          });
+          return res.cylinder;
+        }
+      } catch (err) {
+        setSyncState('offline');
+        pushToast({
+          tone: 'warning',
+          title: 'Yerel Güncellendi',
+          description: err instanceof Error ? err.message : 'Bulut bağlantısı sağlanamadı.'
+        });
+      }
+      return optimistic;
     },
     [cylinders, pushToast, replaceCylinder]
   );
@@ -749,6 +833,7 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       getByQr,
       recordOpticalScan,
       updateReadingAndSession,
+      updateCylinder,
       changeLocation,
       markAsEmpty,
       markAsFullInStock,
@@ -770,6 +855,7 @@ export function CylinderProvider({ children }: { children: React.ReactNode }) {
       getByQr,
       recordOpticalScan,
       updateReadingAndSession,
+      updateCylinder,
       changeLocation,
       markAsEmpty,
       markAsFullInStock,

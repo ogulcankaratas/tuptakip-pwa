@@ -2,15 +2,25 @@ import Foundation
 
 @MainActor
 final class AppConfig: ObservableObject {
-    static let defaultProductionURL = "https://tuptakip.app"
+    static let defaultProductionURL = "https://app.tuptakip.app"
+    private static let legacyProductionURLs: Set<String> = [
+        "https://tuptakip.app",
+        "https://www.tuptakip.app"
+    ]
     private static let serverURLKey = "tuptakip.serverURL"
 
     @Published var serverURLString: String
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.serverURLKey)
-        if let saved, !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            self.serverURLString = saved
+        if let saved {
+            let trimmed = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || Self.legacyProductionURLs.contains(trimmed.lowercased()) {
+                self.serverURLString = Self.defaultProductionURL
+                UserDefaults.standard.removeObject(forKey: Self.serverURLKey)
+            } else {
+                self.serverURLString = trimmed
+            }
         } else {
             self.serverURLString = Self.defaultProductionURL
         }

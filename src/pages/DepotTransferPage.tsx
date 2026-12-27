@@ -205,7 +205,7 @@ export const DepotTransferPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Kırmızı Kaynak > Hedef Transfer Şeridi (Screenshot 2: 34FIU772  >  Hedef) */}
+      {/* Kırmızı Kaynak > Hedef Transfer Şeridi */}
       <div className="no-print bg-white p-1.5">
         <div className="bg-[#E02401] text-white rounded-[2px] flex items-center justify-between px-2 py-2.5 gap-1">
           <button

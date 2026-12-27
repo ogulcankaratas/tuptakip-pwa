@@ -79,9 +79,9 @@ export interface OperatorProfile {
 }
 
 export const DEFAULT_OPERATOR_PROFILE: OperatorProfile = {
-  name: 'COŞKUN ÇİL',
-  branch: 'KARTAL',
-  vehicle_plate: '34FIU772',
+  name: 'OPERATÖR',
+  branch: 'MERKEZ',
+  vehicle_plate: 'ARAÇ-01',
   default_depot: 'Ana Depo'
 };
 
@@ -144,9 +144,9 @@ export const DOCUMENT_TYPE_META: Record<FieldDocumentType, DocumentTypeMeta> = {
 };
 
 export const DEPOT_AND_VEHICLE_LOCATIONS: string[] = [
-  '34FIU772',
+  'ARAÇ-01',
   'Ana Depo',
-  'Kartal Şube Deposu',
+  'Şube Deposu',
   'Dolum Tesisi',
   'Acil Servis',
   'Yoğun Bakım',
