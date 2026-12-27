@@ -8,27 +8,26 @@ on:
         required: false
         default: '2.0.0'
       runner:
-        description: 'macOS Runner (macos-26: Apple Silicon / Xcode 27+, macos-26-intel: yedek)'
+        description: 'macOS Runner (xcode-27: Xcode 27 / iOS 27 SDK için gerekli)'
         required: false
         type: choice
-        default: 'macos-26-intel'
+        default: 'xcode-27'
         options:
-          - 'macos-26-intel'
-          - 'macos-26'
-          - 'macos-latest'
           - 'xcode-27'
+          - 'macos-26'
+          - 'macos-26-intel'
 
 jobs:
   upload-testflight:
     name: Build, Sign & Upload to TestFlight
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     steps:
-      - name: Select Xcode 27+ (iOS 27 SDK)
+      - name: Select Stable Xcode 27 (iOS 27 SDK)
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE_APP="$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_28*.app 2>/dev/null | sort -V | tail -n 1)"
+          XCODE_APP="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -n 1)"
           if [ -z "$XCODE_APP" ]; then
-            XCODE_APP="$(ls -d /Applications/Xcode.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+            XCODE_APP="$(ls -d /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
           fi
           echo "Selected Xcode: $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
