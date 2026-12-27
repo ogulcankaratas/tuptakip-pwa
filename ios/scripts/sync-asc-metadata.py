@@ -47,10 +47,8 @@ def normalize_phone(raw_phone: str) -> str:
     if not cleaned:
         return ""
     if cleaned.startswith("+0") and len(cleaned) == 12:
-        # e.g. +05XXXXXXXXX -> +905XXXXXXXXX
         return "+90" + cleaned[2:]
     if cleaned.startswith("0") and len(cleaned) == 11:
-        # Turkish local mobile 05XXXXXXXXX -> +905XXXXXXXXX
         return "+90" + cleaned[1:]
     if cleaned.startswith("90") and len(cleaned) == 12:
         return "+" + cleaned
@@ -115,12 +113,22 @@ def make_client(key_id: str, issuer_id: str, private_key: str):
     return asc
 
 
-def print_err(prefix: str, status: int, body, corr: dict | None = None):
-    if status >= 400:
-        extra = f" headers={corr}" if corr else ""
-        print(f"  WARN {prefix} -> HTTP {status}{extra}")
-        if body:
-            print(json.dumps(body, indent=2, ensure_ascii=False) if isinstance(body, (dict, list)) else str(body))
+def write_summary(rows: list[tuple[str, str, str]], extra_notes: list[str]) -> None:
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not summary_path:
+        return
+    lines = [
+        "## TüpTakip iOS — App Store Connect Metadata & TestFlight Özeti",
+        "",
+        "| Alan | Durum | Detay |",
+        "| --- | --- | --- |",
+    ]
+    for name, state, detail in rows:
+        lines.append(f"| {name} | {state} | {detail} |")
+    if extra_notes:
+        lines.append("")
+        lines.extend(extra_notes)
+    Path(summary_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -135,12 +143,28 @@ def main() -> int:
     group_name = os.environ.get("GROUP_NAME", "Ekip").strip() or "Ekip"
     input_phone = os.environ.get("INPUT_PHONE", "").strip()
     submit_for_review = os.environ.get("SUBMIT_FOR_REVIEW", "true").strip().lower() != "false"
+    strict_review_submit = os.environ.get("STRICT_REVIEW_SUBMIT", "false").strip().lower() == "true"
     resend_invites = os.environ.get("RESEND_INVITES", "false").strip().lower() == "true"
 
     meta = load_metadata()
     bundle_id = meta["bundleId"]
     contact_meta = meta["reviewContact"]
     asc = make_client(key_id, issuer_id, private_key)
+
+    summary_rows: list[tuple[str, str, str]] = []
+    extra_notes: list[str] = []
+    metadata_errors: list[str] = []
+
+    def check_meta(label: str, status: int, body, corr: dict | None = None, fatal: bool = True) -> bool:
+        if status < 400:
+            return True
+        msg = f"{label} -> HTTP {status} (headers={corr})"
+        print(f"  ERROR {msg}")
+        if body:
+            print(json.dumps(body, indent=2, ensure_ascii=False) if isinstance(body, (dict, list)) else str(body))
+        if fatal:
+            metadata_errors.append(msg)
+        return False
 
     # ------------------------------------------------------------------
     # 1. Inspect App & ensure contentRightsDeclaration
@@ -174,7 +198,8 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[1a] App contentRightsDeclaration PATCH -> HTTP {st}")
-        print_err("contentRightsDeclaration", st, res, corr)
+        check_meta("contentRightsDeclaration", st, res, corr)
+    summary_rows.append(("App & Content Rights", "OK", f"`{bundle_id}` (`{app_id}`), `{desired_rights}`"))
 
     # ------------------------------------------------------------------
     # 2. AppInfo: Categories, AppInfoLocalizations & AgeRatingDeclaration
@@ -200,7 +225,6 @@ def main() -> int:
             f"primaryCategory={prim_cat}, secondaryCategory={sec_cat}"
         )
 
-        # Categories
         cat_rel_patch = {}
         desired_prim = meta.get("primaryCategory")
         desired_sec = meta.get("secondaryCategory")
@@ -216,7 +240,8 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[2a] AppInfo categories PATCH ({list(cat_rel_patch.keys())}) -> HTTP {st_cat}")
-            print_err("appInfos categories", st_cat, res_cat, corr_cat)
+            check_meta("appInfos categories", st_cat, res_cat, corr_cat)
+        summary_rows.append(("Kategoriler", "OK", f"`{desired_prim}` / `{desired_sec}`"))
 
         # AppInfoLocalizations (name, subtitle, privacyPolicyUrl)
         st_ail, ail_res, _ = asc("GET", f"/appInfos/{ai_id}/appInfoLocalizations", allow_error=True)
@@ -247,7 +272,6 @@ def main() -> int:
                         allow_error=True,
                     )
                     if st_p >= 400 and "name" in ail_attrs:
-                        # Retry without name if App Store Connect locks app name in this state
                         fallback_attrs = {
                             "subtitle": lp["subtitle"],
                             "privacyPolicyUrl": lp["privacyPolicyUrl"],
@@ -265,7 +289,7 @@ def main() -> int:
                             allow_error=True,
                         )
                     print(f"[2b] AppInfoLocalization ({loc_code}) PATCH -> HTTP {st_p}")
-                    print_err(f"appInfoLocalizations({loc_code})", st_p, res_p, corr_p)
+                    check_meta(f"appInfoLocalizations({loc_code})", st_p, res_p, corr_p)
                 else:
                     st_p, res_p, corr_p = asc(
                         "POST",
@@ -287,7 +311,10 @@ def main() -> int:
                         allow_error=True,
                     )
                     print(f"[2b] AppInfoLocalization ({loc_code}) POST -> HTTP {st_p}")
-                    print_err(f"appInfoLocalizations({loc_code})", st_p, res_p, corr_p)
+                    check_meta(f"appInfoLocalizations({loc_code})", st_p, res_p, corr_p)
+            summary_rows.append(
+                ("AppInfo Localizations", "OK", f"Locales: {', '.join(sorted(target_ai_locales))}")
+            )
 
         # AgeRatingDeclaration
         st_ar, ar_res, _ = asc("GET", f"/appInfos/{ai_id}/ageRatingDeclaration", allow_error=True)
@@ -343,7 +370,8 @@ def main() -> int:
                     allow_error=True,
                 )
                 print(f"[2c] AgeRatingDeclaration PATCH ({len(patch_ar)} fields) -> HTTP {st_arp}")
-                print_err("ageRatingDeclarations", st_arp, arp_res, corr_arp)
+                check_meta("ageRatingDeclarations", st_arp, arp_res, corr_arp)
+            summary_rows.append(("Age Rating Declaration", "OK", f"{len(ar_attrs)} alan doğrulandı"))
 
     # ------------------------------------------------------------------
     # 3. BetaLicenseAgreement, AppPriceSchedule & AppAvailabilityV2
@@ -367,13 +395,15 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[3a] BetaLicenseAgreement PATCH -> HTTP {st_blap}")
-            print_err("betaLicenseAgreements", st_blap, blap_res, corr_blap)
+            check_meta("betaLicenseAgreements", st_blap, blap_res, corr_blap)
         else:
             print(f"[3a] BetaLicenseAgreement güncel (id={bla_id})")
+        summary_rows.append(("Beta License Agreement", "OK", "Güncel (TR + EN)"))
 
     st_ps, ps_res, _ = asc("GET", f"/apps/{app_id}/appPriceSchedule", allow_error=True)
     if st_ps == 200 and isinstance(ps_res, dict) and ps_res.get("data"):
         print(f"[3b] AppPriceSchedule mevcut (id={ps_res['data']['id']})")
+        summary_rows.append(("Fiyat Planı (Price Schedule)", "OK", "Ücretsiz / Mevcut"))
     else:
         print(f"[3b] AppPriceSchedule bulunamadı (HTTP {st_ps}) — Ücretsiz (0) fiyat planı oluşturuluyor...")
         st_pp, pp_res, corr_pp = asc(
@@ -413,9 +443,10 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[3b] AppPriceSchedule (Free/USA) POST -> HTTP {st_psp}")
-            print_err("appPriceSchedules", st_psp, psp_res, corr_psp)
+            if check_meta("appPriceSchedules", st_psp, psp_res, corr_psp):
+                summary_rows.append(("Fiyat Planı (Price Schedule)", "OK", "Ücretsiz (0) ayarlandı"))
         else:
-            print_err("appPricePoints", st_pp, pp_res, corr_pp)
+            check_meta("appPricePoints", st_pp, pp_res, corr_pp)
 
     st_av, av_res, _ = asc("GET", f"/apps/{app_id}/appAvailabilityV2", allow_error=True)
     if st_av == 200 and isinstance(av_res, dict) and av_res.get("data"):
@@ -424,6 +455,7 @@ def main() -> int:
             f"[3c] AppAvailabilityV2 mevcut: id={av_res['data']['id']}, "
             f"availableInNewTerritories={av_attrs.get('availableInNewTerritories')}"
         )
+        summary_rows.append(("Bölge Erişilebilirliği (V2)", "OK", "Aktif (availableInNewTerritories=true)"))
     else:
         print(f"[3c] AppAvailabilityV2 bulunamadı (HTTP {st_av}) — Tüm bölgeler için etkinleştiriliyor...")
         st_ter, ter_res, corr_ter = asc("GET", "/territories?limit=200", allow_error=True)
@@ -456,9 +488,10 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[3c] AppAvailabilityV2 ({len(territories)} bölge) POST -> HTTP {st_avp}")
-            print_err("appAvailabilities", st_avp, avp_res, corr_avp)
+            if check_meta("appAvailabilities", st_avp, avp_res, corr_avp):
+                summary_rows.append(("Bölge Erişilebilirliği (V2)", "OK", f"{len(territories)} bölge etkin"))
         else:
-            print_err("territories", st_ter, ter_res, corr_ter)
+            check_meta("territories", st_ter, ter_res, corr_ter)
 
     # ------------------------------------------------------------------
     # 4. Find latest VALID Build + BuildBetaDetail + PreReleaseVersion
@@ -477,9 +510,7 @@ def main() -> int:
             continue
         break
 
-    included_map = {
-        (item["type"], item["id"]): item for item in builds.get("included", [])
-    }
+    included_map = {(item["type"], item["id"]): item for item in builds.get("included", [])}
     valid_builds = [
         b
         for b in builds.get("data", [])
@@ -529,7 +560,7 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[4b] Build usesNonExemptEncryption=False PATCH -> HTTP {st_enc}")
-        print_err("builds encryption", st_enc, enc_res, corr_enc)
+        check_meta("builds encryption", st_enc, enc_res, corr_enc)
 
     if bbd_id and bbd_attrs.get("autoNotifyEnabled") is not True:
         st_bbd, bbd_res, corr_bbd = asc(
@@ -545,7 +576,15 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[4c] BuildBetaDetail autoNotifyEnabled=True PATCH -> HTTP {st_bbd}")
-        print_err("buildBetaDetails", st_bbd, bbd_res, corr_bbd)
+        check_meta("buildBetaDetails", st_bbd, bbd_res, corr_bbd, fatal=False)
+
+    summary_rows.append(
+        (
+            "Son Build & Uyumluluk",
+            "OK",
+            f"`{marketing_version} ({build_ver})`, `VALID`, encryption=`False`, state=`{bbd_attrs.get('externalBuildState')}`",
+        )
+    )
 
     # ------------------------------------------------------------------
     # 5. BetaAppReviewDetail (resolve normalized contact phone first)
@@ -581,7 +620,8 @@ def main() -> int:
         allow_error=True,
     )
     print(f"[5] BetaAppReviewDetail PATCH -> HTTP {st_rd}")
-    print_err("betaAppReviewDetails", st_rd, rd_res, corr_rd)
+    if check_meta("betaAppReviewDetails", st_rd, rd_res, corr_rd):
+        summary_rows.append(("Beta App Review Detail", "OK", f"İletişim + notlar güncel, demoAccount=`False`"))
 
     # ------------------------------------------------------------------
     # 6. AppStoreVersion + Version Localizations + AppStoreReviewDetail
@@ -628,11 +668,10 @@ def main() -> int:
                     allow_error=True,
                 )
                 print(f"[6a] AppStoreVersion PATCH ({list(ver_patch.keys())}) -> HTTP {st_vp}")
-                print_err("appStoreVersions", st_vp, vp_res, corr_vp)
+                check_meta("appStoreVersions", st_vp, vp_res, corr_vp)
                 if st_vp < 400 and "versionString" in ver_patch:
                     v_str = ver_patch["versionString"]
 
-            # Attach latest VALID build to AppStoreVersion when marketing versions match
             if marketing_version and v_str == marketing_version:
                 st_vb, vb_res, corr_vb = asc(
                     "PATCH",
@@ -641,9 +680,8 @@ def main() -> int:
                     allow_error=True,
                 )
                 print(f"[6b] AppStoreVersion <- Build {build_ver} PATCH -> HTTP {st_vb}")
-                print_err("appStoreVersions build", st_vb, vb_res, corr_vb)
+                check_meta("appStoreVersions build", st_vb, vb_res, corr_vb)
 
-            # Sync AppStoreVersionLocalizations
             st_vl, vl_res, _ = asc(
                 "GET", f"/appStoreVersions/{v_id}/appStoreVersionLocalizations", allow_error=True
             )
@@ -678,7 +716,7 @@ def main() -> int:
                             allow_error=True,
                         )
                         print(f"[6c] AppStoreVersionLocalization ({loc_code}) PATCH -> HTTP {st_vlp}")
-                        print_err(f"appStoreVersionLocalizations({loc_code})", st_vlp, vlp_res, corr_vlp)
+                        check_meta(f"appStoreVersionLocalizations({loc_code})", st_vlp, vlp_res, corr_vlp)
                     else:
                         st_vlp, vlp_res, corr_vlp = asc(
                             "POST",
@@ -697,9 +735,8 @@ def main() -> int:
                             allow_error=True,
                         )
                         print(f"[6c] AppStoreVersionLocalization ({loc_code}) POST -> HTTP {st_vlp}")
-                        print_err(f"appStoreVersionLocalizations({loc_code})", st_vlp, vlp_res, corr_vlp)
+                        check_meta(f"appStoreVersionLocalizations({loc_code})", st_vlp, vlp_res, corr_vlp)
 
-            # Sync AppStoreReviewDetail
             st_ard, ard_res, _ = asc(
                 "GET", f"/appStoreVersions/{v_id}/appStoreReviewDetail", allow_error=True
             )
@@ -732,7 +769,7 @@ def main() -> int:
                     allow_error=True,
                 )
                 print(f"[6d] AppStoreReviewDetail PATCH -> HTTP {st_ardp}")
-                print_err("appStoreReviewDetails", st_ardp, ardp_res, corr_ardp)
+                check_meta("appStoreReviewDetails", st_ardp, ardp_res, corr_ardp)
             else:
                 st_ardp, ardp_res, corr_ardp = asc(
                     "POST",
@@ -751,7 +788,15 @@ def main() -> int:
                     allow_error=True,
                 )
                 print(f"[6d] AppStoreReviewDetail POST -> HTTP {st_ardp}")
-                print_err("appStoreReviewDetails", st_ardp, ardp_res, corr_ardp)
+                check_meta("appStoreReviewDetails", st_ardp, ardp_res, corr_ardp)
+
+            summary_rows.append(
+                (
+                    "App Store Sürümü & İnceleme",
+                    "OK",
+                    f"Sürüm `{v_str}` (Build `{build_ver}`), lokalizasyon + review detail güncel",
+                )
+            )
         else:
             print("[6] Düzenlenebilir (PREPARE_FOR_SUBMISSION) AppStoreVersion bulunamadı, atlandı.")
 
@@ -794,7 +839,7 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[7] BetaAppLocalization ({loc_code}) POST -> HTTP {st}")
-        print_err(f"betaAppLocalizations({loc_code})", st, res, corr)
+        check_meta(f"betaAppLocalizations({loc_code})", st, res, corr)
 
     _, build_locs, _ = asc("GET", f"/builds/{build_id}/betaBuildLocalizations")
     existing_build_locs = {x["attributes"].get("locale"): x for x in build_locs.get("data", [])}
@@ -833,7 +878,11 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[8] BetaBuildLocalization ({loc_code}) POST -> HTTP {st}")
-        print_err(f"betaBuildLocalizations({loc_code})", st, res, corr)
+        check_meta(f"betaBuildLocalizations({loc_code})", st, res, corr)
+
+    summary_rows.append(
+        ("TestFlight Localizations", "OK", f"App & Build notları güncel (`{', '.join(sorted(target_app_locales))}`)")
+    )
 
     # ------------------------------------------------------------------
     # 8. Internal & External Beta Groups
@@ -874,7 +923,7 @@ def main() -> int:
                 allow_error=True,
             )
             print(f"[9a] Internal grup '{ig_name}' <- Build {build_ver} -> HTTP {st_ib}")
-            print_err("internal group build", st_ib, res_ib, corr_ib)
+            check_meta("internal group build", st_ib, res_ib, corr_ib)
         if resend_invites:
             _, ig_testers, _ = asc(
                 "GET", f"/betaGroups/{ig_id}/betaTesters?limit=20", allow_error=True
@@ -899,7 +948,7 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[9b] TestFlight daveti yeniden gönder ({temail}) -> HTTP {st_inv}")
-        print_err("betaTesterInvitations", st_inv, inv_res, corr_inv)
+        check_meta("betaTesterInvitations", st_inv, inv_res, corr_inv, fatal=False)
 
     if not external_group:
         st, created, corr = asc(
@@ -919,8 +968,8 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[9c] External grup '{group_name}' POST -> HTTP {st}")
-        if st >= 400:
-            print_err("betaGroups create", st, created, corr)
+        if not check_meta("betaGroups create", st, created, corr):
+            write_summary(summary_rows, extra_notes)
             return 1
         external_group = created["data"]
     elif not external_group["attributes"].get("publicLinkEnabled"):
@@ -937,13 +986,11 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[9c] External grup publicLinkEnabled PATCH -> HTTP {st}")
-        print_err("betaGroups patch", st, updated, corr)
-        if st < 400:
+        if check_meta("betaGroups patch", st, updated, corr):
             external_group = updated["data"]
 
     group_id = external_group["id"]
 
-    # Detach old builds & attach latest build to External group
     _, ext_builds, _ = asc("GET", f"/betaGroups/{group_id}/builds?limit=20", allow_error=True)
     ext_build_ids = [b["id"] for b in (ext_builds or {}).get("data", [])]
     old_build_refs = [{"type": "builds", "id": bid} for bid in ext_build_ids if bid != build_id]
@@ -955,7 +1002,7 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[10a] Eski build'leri '{group_name}' grubundan kaldırma ({len(old_build_refs)}) -> HTTP {st_del}")
-        print_err("detach old builds", st_del, res_del, corr_del)
+        check_meta("detach old builds", st_del, res_del, corr_del)
 
     if build_id not in ext_build_ids:
         st_att, attach_res, corr_att = asc(
@@ -965,7 +1012,7 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[10b] Build {build_ver}'ü '{group_name}' grubuna bağlama -> HTTP {st_att}")
-        print_err("attach build", st_att, attach_res, corr_att)
+        check_meta("attach build", st_att, attach_res, corr_att)
     else:
         print(f"[10b] Build {build_ver} zaten '{group_name}' grubuna bağlı.")
 
@@ -990,7 +1037,19 @@ def main() -> int:
             allow_error=True,
         )
         print(f"[10c] External gruba tester ekleme -> HTTP {st_et}")
-        print_err("betaTesters", st_et, res_et, corr_et)
+        check_meta("betaTesters", st_et, res_et, corr_et)
+
+    _, final_group, _ = asc("GET", f"/betaGroups/{group_id}")
+    public_link = final_group["data"]["attributes"].get("publicLink")
+    summary_rows.append(("Beta Grupları", "OK", f"`{group_name}` <- Build `{build_ver}` (`{public_link}`)"))
+
+    # Fail strictly if any metadata sync step failed
+    if metadata_errors:
+        print("=== METADATA HATALARI ===")
+        for err in metadata_errors:
+            print(" -", err)
+        write_summary(summary_rows, ["### Metadata Hataları", *[f"- {e}" for e in metadata_errors]])
+        return 1
 
     # ------------------------------------------------------------------
     # 9. Check & Submit for Beta App Review
@@ -1013,11 +1072,15 @@ def main() -> int:
     )
 
     if existing_sub_data:
-        print(f"[11] Build zaten Beta Review sürecinde: {existing_sub_data['attributes'].get('betaReviewState')}")
+        rev_state = existing_sub_data["attributes"].get("betaReviewState")
+        print(f"[11] Build zaten Beta Review sürecinde: {rev_state}")
+        summary_rows.append(("Beta App Review", "OK", f"Mevcut durum: `{rev_state}`"))
     elif live_ext_state in SUBMITTED_EXTERNAL_STATES:
         print(f"[11] Build zaten dış test/inceleme durumunda: {live_ext_state}")
+        summary_rows.append(("Beta App Review", "OK", f"Mevcut durum: `{live_ext_state}`"))
     elif not submit_for_review:
-        print("[11] Metadata senkronizasyonu tamamlandı (submit_for_review=false olduğu için inceleme gönderimi atlandı).")
+        print("[11] Metadata senkronizasyonu tamamlandı (submit_for_review=false).")
+        summary_rows.append(("Beta App Review", "SKIPPED", "`submit_for_review=false`"))
     else:
         submitted = False
         last_status = 0
@@ -1040,6 +1103,7 @@ def main() -> int:
             if st < 400:
                 print(json.dumps(sub_res, indent=2, ensure_ascii=False))
                 submitted = True
+                summary_rows.append(("Beta App Review", "OK", f"Build `{build_ver}` incelemeye gönderildi (HTTP {st})"))
                 break
             print(json.dumps(sub_res, indent=2, ensure_ascii=False))
             if attempt < 3 and st in (422, 500, 502, 503, 504):
@@ -1049,24 +1113,54 @@ def main() -> int:
             err_items = (last_res or {}).get("errors", []) if isinstance(last_res, dict) else []
             err_codes = [e.get("code", "") for e in err_items]
             err_ids = [e.get("id", "") for e in err_items]
+            err_details = [e.get("detail", "") for e in err_items]
+            is_apple_generic_422 = (
+                last_status == 422
+                and any("ENTITY_UNPROCESSABLE" in c for c in err_codes)
+                and any("Please try again later" in d for d in err_details)
+            )
+            req_id = last_corr.get("x-request-id") or (err_ids[0] if err_ids else "unknown")
             print("=== TANI (DIAGNOSTICS) ===")
-            print(f"externalBuildState={live_ext_state}, errorCodes={err_codes}, errorIds={err_ids}, headers={last_corr}")
-            if any("ENTITY_UNPROCESSABLE" in c for c in err_codes):
-                print(
-                    "NOT: Tüm App Store Connect / TestFlight metadata alanları eksiksiz güncellendi. "
-                    "HTTP 422 ENTITY_UNPROCESSABLE yanıtı Apple tarafında hesap/sözleşme (Business > Agreements: "
-                    "Free Apps / Paid Apps / EU DSA Trader) veya yeni hesap TestFlight Beta Contract senkronizasyon "
-                    "beklemesinden kaynaklanabilir."
+            print(
+                f"externalBuildState={live_ext_state}, errorCodes={err_codes}, "
+                f"errorIds={err_ids}, headers={last_corr}"
+            )
+            summary_rows.append(
+                (
+                    "Beta App Review",
+                    "APPLE_BLOCKED (422)" if is_apple_generic_422 else f"FAILED (HTTP {last_status})",
+                    f"`{', '.join(err_codes)}` (`x-request-id={req_id}`)",
                 )
-            return 1
+            )
+            extra_notes.extend(
+                [
+                    "> **Apple Tarafı 422 (`ENTITY_UNPROCESSABLE` — `Please try again later.`)**:",
+                    "> Tüm App Store Connect & TestFlight metadata alanları başarıyla senkronize edildi. "
+                    "Bu hata Apple tarafındaki web/hesap ön koşullarından kaynaklanır:",
+                    "> 1. **App Store Connect → Business → Agreements, Tax, and Banking**: Free Apps / Paid Apps sözleşmeleri ve **EU DSA Trader Status** durumunu `Active` yapın.",
+                    "> 2. **App Store Connect → App Privacy**: `Get Started` → *No, we do not collect data from this app* → `Publish` adımını tamamlayın (REST API desteği yoktur).",
+                    f"> 3. Her ikisi de aktifse Apple Developer Support'a `x-request-id: {req_id}` ve App ID `{app_id}` ile TestFlight Beta Contract kontrolü açın.",
+                ]
+            )
+            if is_apple_generic_422 and not strict_review_submit:
+                print(
+                    f"::warning title=Apple TestFlight 422 (Hesap/Sözleşme Bekliyor)::"
+                    f"Tüm App Store & TestFlight metadata alanları eksiksiz güncellendi. "
+                    f"Apple POST /v1/betaAppReviewSubmissions isteğine hesap/sözleşme kaynaklı 422 ENTITY_UNPROCESSABLE "
+                    f"döndü (x-request-id={req_id}). App Store Connect > Business > Agreements ve App Privacy adımlarını "
+                    f"tamamladıktan sonra workflow'u tekrar çalıştırın."
+                )
+            else:
+                write_summary(summary_rows, extra_notes)
+                return 1
 
-    _, final_group, _ = asc("GET", f"/betaGroups/{group_id}")
     print("=== SONUÇ ===")
     print("App ID:", app_id)
     print("Build:", f"{marketing_version} ({build_ver})")
     print("External Build State:", live_ext_state)
     print("Public Link Enabled:", final_group["data"]["attributes"].get("publicLinkEnabled"))
-    print("Public Link URL:", final_group["data"]["attributes"].get("publicLink"))
+    print("Public Link URL:", public_link)
+    write_summary(summary_rows, extra_notes)
     return 0
 
 

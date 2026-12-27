@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: true
+      strict_review_submit:
+        description: 'Apple 422 (hesap/sözleşme beklemesi) dönerse job başarısız sayılsın'
+        required: false
+        type: boolean
+        default: false
       resend_invites:
         description: 'INVITED durumundaki dahili test kullanıcılarına daveti yeniden gönder'
         required: false
@@ -41,5 +46,6 @@ jobs:
           GROUP_NAME: ${{ inputs.group_name || 'Ekip' }}
           INPUT_PHONE: ${{ inputs.contact_phone }}
           SUBMIT_FOR_REVIEW: ${{ inputs.submit_for_review }}
+          STRICT_REVIEW_SUBMIT: ${{ inputs.strict_review_submit }}
           RESEND_INVITES: ${{ inputs.resend_invites }}
         run: python3 ios/scripts/sync-asc-metadata.py
