@@ -8,13 +8,15 @@ on:
         required: false
         default: '2.0.0'
       runner:
-        description: 'macOS Runner (macos-26-intel doğrulanmış çalışan runner)'
+        description: 'macOS Runner (macos-26: Apple Silicon / Xcode 27+, macos-26-intel: yedek)'
         required: false
         type: choice
         default: 'macos-26-intel'
         options:
           - 'macos-26-intel'
-          - 'macos-15-intel'
+          - 'macos-26'
+          - 'macos-latest'
+          - 'xcode-27'
 
 jobs:
   upload-testflight:
@@ -89,17 +91,41 @@ jobs:
             echo "CERT_KEY_FILE=$CERT_KEY_FILE"
           } >> "$GITHUB_ENV"
 
+      - name: Cache XcodeGen & Codemagic CLI Tools
+        id: cache-tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.tuptakip-ci-tools
+            ~/Library/Caches/pip
+          key: ios-ci-tools-v2-${{ runner.os }}-${{ runner.arch }}
+
       - name: Install XcodeGen & Codemagic CLI Tools
         run: |
-          curl -fL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
-          mkdir -p "$RUNNER_TEMP/bin"
-          ln -sf "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" "$RUNNER_TEMP/bin/xcodegen"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          TOOLS_DIR="$HOME/.tuptakip-ci-tools"
+          mkdir -p "$TOOLS_DIR/bin"
 
-          python3 -m venv "$RUNNER_TEMP/cm-venv"
-          "$RUNNER_TEMP/cm-venv/bin/pip" install --quiet --upgrade pip codemagic-cli-tools
-          echo "$RUNNER_TEMP/cm-venv/bin" >> "$GITHUB_PATH"
+          if [ ! -x "$TOOLS_DIR/xcodegen/xcodegen/bin/xcodegen" ]; then
+            echo "Downloading XcodeGen..."
+            curl -fL --retry 3 --connect-timeout 15 \
+              https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+              -o "$RUNNER_TEMP/xcodegen.zip"
+            rm -rf "$TOOLS_DIR/xcodegen"
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$TOOLS_DIR/xcodegen"
+          else
+            echo "Using cached XcodeGen"
+          fi
+          ln -sf "$TOOLS_DIR/xcodegen/xcodegen/bin/xcodegen" "$TOOLS_DIR/bin/xcodegen"
+          echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
+
+          if [ ! -x "$TOOLS_DIR/cm-venv/bin/app-store-connect" ]; then
+            echo "Installing codemagic-cli-tools (prefer-binary)..."
+            python3 -m venv "$TOOLS_DIR/cm-venv"
+            "$TOOLS_DIR/cm-venv/bin/pip" install --prefer-binary --no-input codemagic-cli-tools
+          else
+            echo "Using cached codemagic-cli-tools"
+          fi
+          echo "$TOOLS_DIR/cm-venv/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode Project from ios/project.yml
         working-directory: ios
