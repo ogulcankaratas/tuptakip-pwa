@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tuptakip-pwa-v6';
+const CACHE_NAME = 'tuptakip-pwa-v7';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

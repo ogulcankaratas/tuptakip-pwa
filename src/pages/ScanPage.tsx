@@ -27,6 +27,7 @@ import {
   ParsedOpticalCylinder,
   parseOpticalCylinderPayload
 } from '../lib/barcodeParser';
+import { startZxingVideoLoop } from '../lib/zxingWasmScanner';
 import {
   hasNativeScanner,
   openNativeScanner,
@@ -103,10 +104,15 @@ export const ScanPage: React.FC = () => {
 
   const scannerRef = useRef<Html5QrcodeType | null>(null);
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const stopZxingLoopRef = useRef<(() => void) | null>(null);
   const handledRef = useRef(false);
   const nativeScannerAvailable = hasNativeScanner();
 
   const stopCamera = async () => {
+    if (stopZxingLoopRef.current) {
+      stopZxingLoopRef.current();
+      stopZxingLoopRef.current = null;
+    }
     const track = videoTrackRef.current;
     if (track && isTorchOn) {
       try {
@@ -287,6 +293,10 @@ export const ScanPage: React.FC = () => {
       );
 
       await configureTrackCapabilities(qr);
+      stopZxingLoopRef.current = startZxingVideoLoop(
+        () => document.querySelector('#qr-reader video') as HTMLVideoElement | null,
+        ({ rawValue, formatLabel }) => processOpticalPayloadRef.current(rawValue, formatLabel)
+      );
     } catch (err) {
       setCameraActive(false);
       const msg = err instanceof Error ? err.message : String(err);

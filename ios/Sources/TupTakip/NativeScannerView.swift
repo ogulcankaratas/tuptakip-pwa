@@ -3,6 +3,7 @@ import CoreImage
 import SwiftUI
 import UIKit
 @preconcurrency import Vision
+@preconcurrency import ZXingCpp
 
 struct NativeScannerView: View {
     @State var framePreset: ScannerFramePreset
@@ -18,7 +19,7 @@ struct NativeScannerView: View {
     @State private var currentDisplayZoom: Double = 1.5
     @State private var zoomRequestID: Int = 0
     @State private var supportsMacro: Bool = false
-    @State private var cameraBadgeText: String = "Oto-Odak"
+    @State private var cameraBadgeText: String = "ZXing 4K"
 
     @State private var ocrRequestID: Int = 0
     @State private var isRunningOCR: Bool = false
@@ -70,6 +71,10 @@ struct NativeScannerView: View {
                     onCameraCapabilities: { macroAvailable, badge in
                         supportsMacro = macroAvailable
                         cameraBadgeText = badge
+                    },
+                    onStatusHint: { message, isError in
+                        statusBanner = message
+                        statusBannerIsError = isError
                     },
                     onOCRStateChanged: { running, message, isError in
                         isRunningOCR = running
@@ -152,7 +157,7 @@ struct NativeScannerView: View {
                     .background(
                         statusBannerIsError
                             ? AnyShapeStyle(Color.yellow.opacity(0.95))
-                            : AnyShapeStyle(cobalt.opacity(0.92)),
+                            : AnyShapeStyle(cobalt.opacity(0.94)),
                         in: Capsule()
                     )
                     .padding(.top, 10)
@@ -162,13 +167,13 @@ struct NativeScannerView: View {
 
             Spacer()
 
-            // Non-blocking viewfinder reticle (allows tap-to-focus & pinch-to-zoom through it)
+            // Non-blocking viewfinder reticle (passes taps & pinches straight to camera)
             ZStack {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(accentCyan, lineWidth: 3)
                     .frame(
-                        width: framePreset == .barcode ? 316 : 252,
-                        height: framePreset == .barcode ? 142 : 252
+                        width: framePreset == .barcode ? 316 : 264,
+                        height: framePreset == .barcode ? 142 : 264
                     )
                     .shadow(color: cobalt.opacity(0.65), radius: 14)
 
@@ -176,15 +181,15 @@ struct NativeScannerView: View {
                     Spacer()
                     Text(String(format: "%.1f×", currentDisplayZoom))
                         .font(.caption2.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.white.opacity(0.92))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Color.black.opacity(0.55), in: Capsule())
                         .padding(.bottom, 8)
                 }
                 .frame(
-                    width: framePreset == .barcode ? 316 : 252,
-                    height: framePreset == .barcode ? 142 : 252
+                    width: framePreset == .barcode ? 316 : 264,
+                    height: framePreset == .barcode ? 142 : 264
                 )
             }
             .allowsHitTesting(false)
@@ -192,9 +197,8 @@ struct NativeScannerView: View {
 
             Spacer()
 
-            // Bottom Zoom + OCR fallback + Hint deck
+            // Bottom Zoom + Manual OCR + Hint deck
             VStack(spacing: 10) {
-                // Zoom presets (Makro / 1x / 1.5x / 2x / 3x)
                 HStack(spacing: 6) {
                     ForEach(zoomPresets, id: \.label) { preset in
                         let isSelected = abs(currentDisplayZoom - preset.value) < 0.22
@@ -220,7 +224,6 @@ struct NativeScannerView: View {
                 .padding(.vertical, 6)
                 .background(.ultraThinMaterial, in: Capsule())
 
-                // 1-tap Vision OCR fallback for worn/scratched curved cylinder labels
                 Button {
                     statusBanner = nil
                     ocrRequestID += 1
@@ -234,7 +237,7 @@ struct NativeScannerView: View {
                             Image(systemName: "text.viewfinder")
                                 .font(.subheadline.weight(.bold))
                         }
-                        Text(isRunningOCR ? "Etiket Yazısı Okunuyor..." : "Karekod Çizikse: Yazıdan Oku (OCR)")
+                        Text(isRunningOCR ? "Etiket Yazısı Okunuyor..." : "Anında Yazıdan Oku (OCR)")
                             .font(.caption.weight(.heavy))
                     }
                     .foregroundStyle(.white)
@@ -246,10 +249,11 @@ struct NativeScannerView: View {
                 .disabled(isRunningOCR)
 
                 VStack(spacing: 3) {
-                    Text("Netlemek için etikete dokunun • Yakınlaştırmak için sıkıştırın")
+                    Text("Netlemek için etikete dokunun • Otomatik Data Matrix + Etiket Okuma Aktif")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
-                    Text("4K Vision Data Matrix • QR • Code 128 • Etiket OCR")
+                        .multilineTextAlignment(.center)
+                    Text("ZXing C++20 • 4K Makro • Vision • Oto-OCR")
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.white.opacity(0.75))
                 }
@@ -326,6 +330,7 @@ private struct CameraPreviewRepresentable: UIViewControllerRepresentable {
     let ocrRequestID: Int
     let onZoomChanged: (Double) -> Void
     let onCameraCapabilities: (Bool, String) -> Void
+    let onStatusHint: (String?, Bool) -> Void
     let onOCRStateChanged: (Bool, String?, Bool) -> Void
     let onScan: (OpticalScanResult) -> Void
 
@@ -352,6 +357,7 @@ private struct CameraPreviewRepresentable: UIViewControllerRepresentable {
         }
         controller.onZoomChanged = onZoomChanged
         controller.onCameraCapabilities = onCameraCapabilities
+        controller.onStatusHint = onStatusHint
         controller.onOCRStateChanged = onOCRStateChanged
         return controller
     }
@@ -371,38 +377,89 @@ private struct CameraPreviewRepresentable: UIViewControllerRepresentable {
     }
 }
 
-// MARK: - Background Vision Frame Pipeline (Data Matrix + Barcode + On-Demand OCR)
+// MARK: - 3-Engine Frame Pipeline: ZXingCpp (C++20) + Vision Barcodes + Automatic Label-Lock OCR
 
-private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    let queue = DispatchQueue(label: "com.tuptakip.scanner.vision", qos: .userInitiated)
+private final class BarcodeFramePipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    let queue = DispatchQueue(label: "com.tuptakip.scanner.pipeline", qos: .userInitiated)
 
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private var lastBarcodeCheckTime: CFAbsoluteTime = 0
+    private let zxingLocalReader: ZXIBarcodeReader
+    private let zxingFixedReader: ZXIBarcodeReader
+
+    private let startedAt: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
+    private var lastFrameCheckTime: CFAbsoluteTime = 0
+    private var lastAutoOCRTime: CFAbsoluteTime = 0
     private var frameCounter: Int = 0
     private var isStopped: Bool = false
-    private var pendingOCR: Bool = false
+    private var pendingManualOCR: Bool = false
+
+    // Two-frame consensus state for hands-free automatic label OCR
+    private var lastAutoOCRCode: String?
+    private var lastAutoOCRMatchCount: Int = 0
 
     private let onBarcodeDetected: @Sendable (OpticalScanResult) -> Void
-    private let onOCRFinished: @Sendable (OpticalScanResult?, String?) -> Void
+    private let onStatusHint: @Sendable (String?, Bool) -> Void
+    private let onManualOCRFinished: @Sendable (OpticalScanResult?, String?) -> Void
 
     init(
         onBarcodeDetected: @escaping @Sendable (OpticalScanResult) -> Void,
-        onOCRFinished: @escaping @Sendable (OpticalScanResult?, String?) -> Void
+        onStatusHint: @escaping @Sendable (String?, Bool) -> Void,
+        onManualOCRFinished: @escaping @Sendable (OpticalScanResult?, String?) -> Void
     ) {
+        let supportedFormats: [NSNumber] = [
+            NSNumber(value: ZXIFormat.DATA_MATRIX.rawValue),
+            NSNumber(value: ZXIFormat.QR_CODE.rawValue),
+            NSNumber(value: ZXIFormat.CODE_128.rawValue),
+            NSNumber(value: ZXIFormat.CODE_39.rawValue),
+            NSNumber(value: ZXIFormat.EAN_13.rawValue),
+            NSNumber(value: ZXIFormat.AZTEC.rawValue),
+            NSNumber(value: ZXIFormat.PDF_417.rawValue)
+        ]
+
+        let localOpts = ZXIReaderOptions()
+        localOpts.formats = supportedFormats
+        localOpts.tryHarder = true
+        localOpts.tryRotate = true
+        localOpts.tryInvert = true
+        localOpts.tryDownscale = true
+        localOpts.tryDenoise = true
+        localOpts.isPure = false
+        localOpts.downscaleFactor = 2
+        localOpts.downscaleThreshold = 1000
+        localOpts.binarizer = .localAverage
+        localOpts.textMode = .plain
+        localOpts.maxNumberOfSymbols = 4
+        self.zxingLocalReader = ZXIBarcodeReader(options: localOpts)
+
+        let fixedOpts = ZXIReaderOptions()
+        fixedOpts.formats = supportedFormats
+        fixedOpts.tryHarder = true
+        fixedOpts.tryRotate = true
+        fixedOpts.tryInvert = true
+        fixedOpts.tryDownscale = true
+        fixedOpts.tryDenoise = true
+        fixedOpts.isPure = false
+        fixedOpts.downscaleFactor = 2
+        fixedOpts.downscaleThreshold = 900
+        fixedOpts.binarizer = .fixedThreshold
+        fixedOpts.textMode = .plain
+        fixedOpts.maxNumberOfSymbols = 4
+        self.zxingFixedReader = ZXIBarcodeReader(options: fixedOpts)
+
         self.onBarcodeDetected = onBarcodeDetected
-        self.onOCRFinished = onOCRFinished
+        self.onStatusHint = onStatusHint
+        self.onManualOCRFinished = onManualOCRFinished
     }
 
     func stop() {
         queue.async {
             self.isStopped = true
-            self.pendingOCR = false
+            self.pendingManualOCR = false
         }
     }
 
-    func requestOCR() {
+    func requestManualOCR() {
         queue.async {
-            self.pendingOCR = true
+            self.pendingManualOCR = true
         }
     }
 
@@ -415,29 +472,179 @@ private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampl
             return
         }
 
-        if pendingOCR {
-            pendingOCR = false
-            runLabelOCR(on: pixelBuffer)
+        if pendingManualOCR {
+            pendingManualOCR = false
+            runManualOCR(on: pixelBuffer)
             return
         }
 
         let now = CFAbsoluteTimeGetCurrent()
-        if now - lastBarcodeCheckTime < 0.14 {
+        if now - lastFrameCheckTime < 0.09 {
             return
         }
-        lastBarcodeCheckTime = now
+        lastFrameCheckTime = now
         frameCounter += 1
 
-        if let detected = runVisionBarcodePass(on: pixelBuffer, passIndex: frameCounter) {
+        // 1. Primary industrial engine: ZXingCpp (C++20) on live 4K/HD camera frame
+        if let zxingHit = runZXingPass(on: pixelBuffer, passIndex: frameCounter) {
             isStopped = true
-            onBarcodeDetected(detected)
+            onBarcodeDetected(zxingHit)
+            return
+        }
+
+        // 2. Secondary engine: Apple Vision VNDetectBarcodesRequest on every 3rd frame
+        if frameCounter % 3 == 0 {
+            if let visionHit = runVisionBarcodePass(on: pixelBuffer) {
+                isStopped = true
+                onBarcodeDetected(visionHit)
+                return
+            }
+        }
+
+        // 3. Automatic hands-free Label-Lock OCR fallback for curved/scratched cylinder labels
+        // Waits 0.55s after opening so intact Data Matrix codes always decode as Data Matrix first.
+        if now - startedAt >= 0.55 && now - lastAutoOCRTime >= 0.34 {
+            lastAutoOCRTime = now
+            runAutomaticLabelOCRPass(on: pixelBuffer)
         }
     }
 
-    private func runVisionBarcodePass(
-        on pixelBuffer: CVPixelBuffer,
-        passIndex: Int
-    ) -> OpticalScanResult? {
+    // MARK: - Engine 1: ZXingCpp C++20 (Zero-Copy Y-Plane + Center-Cropped High-Contrast)
+
+    private func runZXingPass(on pixelBuffer: CVPixelBuffer, passIndex: Int) -> OpticalScanResult? {
+        let mode = passIndex % 3
+
+        if mode == 0 {
+            // Pass 0: Zero-copy direct luminance Y-plane full-frame scan (fastest, handles rotation/downscale)
+            if let results = try? zxingLocalReader.read(pixelBuffer),
+               let hit = Self.pickBestZXingResult(from: results) {
+                return hit
+            }
+            return nil
+        }
+
+        // Center crop right over the viewfinder (full native optical sharpness, small pixel area)
+        let oriented = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+        let extent = oriented.extent
+        let cropRect = CGRect(
+            x: extent.minX + extent.width * 0.10,
+            y: extent.minY + extent.height * 0.18,
+            width: extent.width * 0.80,
+            height: extent.height * 0.64
+        ).integral
+        let cropped = oriented.cropped(to: cropRect)
+
+        if mode == 1 {
+            // Pass 1: FixedThreshold binarizer + contrast/sharpen — specifically excels on curved thermal Data Matrix
+            let enhanced = cropped
+                .applyingFilter("CIColorControls", parameters: [
+                    kCIInputSaturationKey: 0.0,
+                    kCIInputContrastKey: 1.42,
+                    kCIInputBrightnessKey: 0.02
+                ])
+                .applyingFilter("CISharpenLuminance", parameters: [
+                    kCIInputSharpnessKey: 0.80
+                ])
+
+            if let results = try? zxingFixedReader.read(enhanced),
+               let hit = Self.pickBestZXingResult(from: results) {
+                return hit
+            }
+            if let results = try? zxingLocalReader.read(enhanced),
+               let hit = Self.pickBestZXingResult(from: results) {
+                return hit
+            }
+        } else {
+            // Pass 2: Tight center viewfinder crop with 1.5x Lanczos upscale (helps distant/screen Data Matrix)
+            let side = min(extent.width, extent.height) * 0.46
+            let tightRect = CGRect(
+                x: extent.midX - side / 2.0,
+                y: extent.midY - side / 2.0,
+                width: side,
+                height: side
+            ).integral
+            let upscaled = oriented
+                .cropped(to: tightRect)
+                .applyingFilter("CILanczosScaleTransform", parameters: [
+                    kCIInputScaleKey: 1.5,
+                    kCIInputAspectRatioKey: 1.0
+                ])
+
+            if let results = try? zxingFixedReader.read(upscaled),
+               let hit = Self.pickBestZXingResult(from: results) {
+                return hit
+            }
+            if let results = try? zxingLocalReader.read(upscaled),
+               let hit = Self.pickBestZXingResult(from: results) {
+                return hit
+            }
+        }
+
+        return nil
+    }
+
+    private static func pickBestZXingResult(from results: [ZXIResult]) -> OpticalScanResult? {
+        guard !results.isEmpty else { return nil }
+        let sorted = results.sorted { lhs, rhs in
+            zxiPriority(lhs.format) > zxiPriority(rhs.format)
+        }
+        for res in sorted {
+            if let payload = extractCleanedPayload(from: res), !payload.isEmpty {
+                return OpticalScanResult(
+                    rawValue: payload,
+                    formatLabel: mapZXIFormat(res.format)
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func extractCleanedPayload(from result: ZXIResult) -> String? {
+        // Prefer raw bytes so trailing \0 NUL bytes (like Oğulgaz ECC200 binary Data Matrix) never truncate UTF-8/CP1254
+        let rawBytes = result.bytes
+        if !rawBytes.isEmpty {
+            let stripped = Data(rawBytes.filter { $0 != 0 })
+            if let utf8 = String(data: stripped, encoding: .utf8) {
+                let cleaned = sanitizePayload(utf8)
+                if !cleaned.isEmpty { return cleaned }
+            }
+            if let cp1254 = String(data: stripped, encoding: .windowsCP1254) {
+                let cleaned = sanitizePayload(cp1254)
+                if !cleaned.isEmpty { return cleaned }
+            }
+            if let latin1 = String(data: stripped, encoding: .isoLatin1) {
+                let cleaned = sanitizePayload(latin1)
+                if !cleaned.isEmpty { return cleaned }
+            }
+        }
+        let cleanedText = sanitizePayload(result.text)
+        return cleanedText.isEmpty ? nil : cleanedText
+    }
+
+    private static func zxiPriority(_ format: ZXIFormat) -> Int {
+        switch format {
+        case .DATA_MATRIX: return 100
+        case .QR_CODE: return 90
+        case .CODE_128: return 70
+        case .CODE_39: return 60
+        case .EAN_13: return 50
+        default: return 30
+        }
+    }
+
+    private static func mapZXIFormat(_ format: ZXIFormat) -> String {
+        switch format {
+        case .DATA_MATRIX: return "Data Matrix"
+        case .CODE_128: return "Code 128"
+        case .CODE_39: return "Code 39"
+        case .EAN_13: return "EAN-13"
+        default: return "QR"
+        }
+    }
+
+    // MARK: - Engine 2: Apple Vision VNDetectBarcodesRequest
+
+    private func runVisionBarcodePass(on pixelBuffer: CVPixelBuffer) -> OpticalScanResult? {
         let request = VNDetectBarcodesRequest()
         let desired: [VNBarcodeSymbology] = [
             .dataMatrix,
@@ -456,49 +663,15 @@ private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampl
         } else {
             request.symbologies = desired
         }
+        request.regionOfInterest = CGRect(x: 0.10, y: 0.18, width: 0.80, height: 0.64)
 
-        let mode = passIndex % 3
-        if mode == 0 {
-            // Pass 0: Focused center ROI at full 4K native detail
-            request.regionOfInterest = CGRect(x: 0.12, y: 0.20, width: 0.76, height: 0.60)
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
-            try? handler.perform([request])
-        } else if mode == 1 {
-            // Pass 1: Contrast-boosted & sharpened center crop for curved/faded thermal Data Matrix labels
-            let baseImage = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
-            let extent = baseImage.extent
-            let cropRect = CGRect(
-                x: extent.minX + extent.width * 0.14,
-                y: extent.minY + extent.height * 0.22,
-                width: extent.width * 0.72,
-                height: extent.height * 0.56
-            ).integral
-            let cropped = baseImage.cropped(to: cropRect)
-            let enhanced = cropped
-                .applyingFilter("CIColorControls", parameters: [
-                    kCIInputSaturationKey: 0.0,
-                    kCIInputContrastKey: 1.45,
-                    kCIInputBrightnessKey: 0.02
-                ])
-                .applyingFilter("CISharpenLuminance", parameters: [
-                    kCIInputSharpnessKey: 0.75
-                ])
-
-            if let cgImage = ciContext.createCGImage(enhanced, from: enhanced.extent) {
-                let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-                try? handler.perform([request])
-            }
-        } else {
-            // Pass 2: Full-frame sweep (catches off-center labels)
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
-            try? handler.perform([request])
-        }
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
+        try? handler.perform([request])
 
         guard let observations = request.results, !observations.isEmpty else {
             return nil
         }
 
-        // Prioritize Data Matrix / QR if multiple codes appear in frame
         let prioritized = observations.sorted { lhs, rhs in
             Self.symbologyPriority(lhs.symbology) > Self.symbologyPriority(rhs.symbology)
         }
@@ -511,23 +684,23 @@ private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampl
                 )
             }
         }
-
         return nil
     }
 
-    private func runLabelOCR(on pixelBuffer: CVPixelBuffer) {
+    // MARK: - Engine 3: Automatic Label-Lock OCR + Manual Instant OCR
+
+    private func recognizeLines(on pixelBuffer: CVPixelBuffer) -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         request.recognitionLanguages = ["tr-TR", "en-US"]
-        request.regionOfInterest = CGRect(x: 0.05, y: 0.16, width: 0.90, height: 0.68)
+        request.regionOfInterest = CGRect(x: 0.04, y: 0.14, width: 0.92, height: 0.72)
 
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
         do {
             try handler.perform([request])
         } catch {
-            onOCRFinished(nil, "Yazı okunamadı, etiketi netleştirip tekrar deneyin.")
-            return
+            return []
         }
 
         let observations = (request.results ?? []).sorted { lhs, rhs in
@@ -542,29 +715,86 @@ private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampl
                 lines.append(trimmed)
             }
         }
+        return lines
+    }
 
-        guard let structured = Self.buildOCRCylinderPayload(from: lines) else {
-            onOCRFinished(nil, "Tüp kodu seçilemedi — yazıyı çerçevenin içine yaklaştırın.")
+    private func runAutomaticLabelOCRPass(on pixelBuffer: CVPixelBuffer) {
+        let lines = recognizeLines(on: pixelBuffer)
+        guard let candidate = Self.extractCylinderLabel(from: lines, requireSupportingContext: true) else {
+            if lastAutoOCRMatchCount > 0 {
+                lastAutoOCRCode = nil
+                lastAutoOCRMatchCount = 0
+                onStatusHint(nil, false)
+            }
             return
         }
 
-        isStopped = true
-        onOCRFinished(OpticalScanResult(rawValue: structured, formatLabel: "OCR"), nil)
+        if candidate.code == lastAutoOCRCode {
+            lastAutoOCRMatchCount += 1
+        } else {
+            lastAutoOCRCode = candidate.code
+            lastAutoOCRMatchCount = 1
+            onStatusHint("Etiket algılandı: \(candidate.code) — doğrulanıyor...", false)
+            return
+        }
+
+        // Two consecutive identical high-confidence label reads -> auto-complete hands-free!
+        if lastAutoOCRMatchCount >= 2 {
+            isStopped = true
+            onStatusHint(nil, false)
+            onBarcodeDetected(OpticalScanResult(rawValue: candidate.payload, formatLabel: "OCR"))
+        }
     }
 
-    private static func buildOCRCylinderPayload(from lines: [String]) -> String? {
+    private func runManualOCR(on pixelBuffer: CVPixelBuffer) {
+        let lines = recognizeLines(on: pixelBuffer)
+        guard let candidate = Self.extractCylinderLabel(from: lines, requireSupportingContext: false) else {
+            onManualOCRFinished(nil, "Tüp kodu seçilemedi — etiketi çerçevenin içine yaklaştırın.")
+            return
+        }
+        isStopped = true
+        onManualOCRFinished(OpticalScanResult(rawValue: candidate.payload, formatLabel: "OCR"), nil)
+    }
+
+    private static func extractCylinderLabel(
+        from lines: [String],
+        requireSupportingContext: Bool
+    ) -> (code: String, payload: String)? {
         guard !lines.isEmpty else { return nil }
 
-        let skipPrefixes = ["STT", "GTT", "CN", "UN", "ISO", "TS", "EN", "TEL", "FAX", "WWW"]
-        var detectedCode: String?
+        let joinedUpper = lines.joined(separator: "\n")
+            .replacingOccurrences(of: "İ", with: "I")
+            .replacingOccurrences(of: "ı", with: "I")
+            .replacingOccurrences(of: "Ş", with: "S")
+            .replacingOccurrences(of: "ş", with: "S")
+            .replacingOccurrences(of: "Ö", with: "O")
+            .replacingOccurrences(of: "ö", with: "O")
+            .replacingOccurrences(of: "Ü", with: "U")
+            .replacingOccurrences(of: "ü", with: "U")
+            .replacingOccurrences(of: "Ğ", with: "G")
+            .replacingOccurrences(of: "ğ", with: "G")
+            .replacingOccurrences(of: "Ç", with: "C")
+            .replacingOccurrences(of: "ç", with: "C")
+            .uppercased()
 
-        // Pass 1: Look for known cylinder ID patterns (OGTN37114, TR-O2-1042, etc.)
+        let contextMarkers = [
+            "CN ", "CN:", "STT", "GTT", "OKSIJEN", "MEDIKAL", "ARGON",
+            "AZOT", "KARBONDIOKSIT", "ASETILEN", "CO2", "N2O", "UN 1072",
+            "1M3", "5/150", "10/150", "40/200", "50/200", "GAZI", "OGULGAZ"
+        ]
+        let hasSupportingContext = contextMarkers.contains { joinedUpper.contains($0) }
+        if requireSupportingContext && !hasSupportingContext {
+            return nil
+        }
+
+        let skipPrefixes = ["STT", "GTT", "CN", "UN", "ISO", "TS", "EN", "TEL", "FAX", "WWW", "HTTP"]
         let strongPatterns = [
             #"\bOGT[A-Z0-9]{3,16}\b"#,
             #"\bTR-[A-Z0-9]{1,6}-[A-Z0-9]{2,12}\b"#,
             #"\b[A-Z]{2,6}[-_]?\d{4,10}\b"#
         ]
 
+        var detectedCode: String?
         for line in lines {
             let upper = line.uppercased()
             let firstWord = upper.split(whereSeparator: { $0.isWhitespace || $0 == ":" }).first.map(String.init) ?? ""
@@ -596,7 +826,7 @@ private final class VisionFramePipeline: NSObject, AVCaptureVideoDataOutputSampl
                 ordered.append(cleaned)
             }
         }
-        return ordered.joined(separator: "\n")
+        return (code, ordered.joined(separator: "\n"))
     }
 
     private static func extractCleanedPayload(from observation: VNBarcodeObservation) -> String? {
@@ -661,13 +891,14 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
     var onError: ((String) -> Void)?
     var onZoomChanged: ((Double) -> Void)?
     var onCameraCapabilities: ((Bool, String) -> Void)?
+    var onStatusHint: ((String?, Bool) -> Void)?
     var onOCRStateChanged: ((Bool, String?, Bool) -> Void)?
 
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.tuptakip.scanner.session")
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoDevice: AVCaptureDevice?
-    private var visionPipeline: VisionFramePipeline?
+    private var framePipeline: BarcodeFramePipeline?
     private var hasHandledResult = false
 
     private var wideBaseFactor: CGFloat = 1.0
@@ -698,7 +929,7 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
             NotificationCenter.default.removeObserver(observer)
             subjectAreaObserver = nil
         }
-        visionPipeline?.stop()
+        framePipeline?.stop()
         setTorch(enabled: false)
         let captureSession = session
         sessionQueue.async {
@@ -723,7 +954,7 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
         do {
             try device.lockForConfiguration()
             if enabled {
-                try device.setTorchModeOn(level: 0.7)
+                try device.setTorchModeOn(level: 0.65)
             } else {
                 device.torchMode = .off
             }
@@ -765,10 +996,10 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
     }
 
     func triggerManualOCR() {
-        guard !hasHandledResult, let pipeline = visionPipeline else { return }
+        guard !hasHandledResult, let pipeline = framePipeline else { return }
         onOCRStateChanged?(true, nil, false)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        pipeline.requestOCR()
+        pipeline.requestManualOCR()
     }
 
     @objc private func handleTapToFocus(_ gesture: UITapGestureRecognizer) {
@@ -909,17 +1140,14 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
         videoDevice = device
         onTorchAvailability?(device.hasTorch)
 
-        // Virtual multi-lens cameras (Triple / DualWide) start at 0.5x Ultra-Wide (zoom = 1.0)
-        // and switch to 1x Main Wide at virtualDeviceSwitchOverVideoZoomFactors.first (typically 2.0).
         let isUltraWideVirtual =
             device.deviceType == .builtInTripleCamera || device.deviceType == .builtInDualWideCamera
         if isUltraWideVirtual, let firstSwitch = device.virtualDeviceSwitchOverVideoZoomFactors.first {
-            wideBaseFactor = CGFloat(firstSwitch.doubleValue)
+            wideBaseFactor = max(1.0, CGFloat(firstSwitch.doubleValue))
         } else {
             wideBaseFactor = 1.0
         }
         maxAllowedZoomFactor = min(device.activeFormat.videoMaxZoomFactor, wideBaseFactor * 5.0)
-
         let supportsMacro = isUltraWideVirtual && wideBaseFactor > 1.1
 
         do {
@@ -933,7 +1161,7 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
             }
             session.addInput(input)
 
-            // Engine 1: Hardware AVCaptureMetadataOutput
+            // Engine A: Native AVFoundation metadata output
             let metadataOutput = AVCaptureMetadataOutput()
             if session.canAddOutput(metadataOutput) {
                 session.addOutput(metadataOutput)
@@ -952,14 +1180,19 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
                 }
             }
 
-            // Engine 2: 4K Vision VNDetectBarcodesRequest + On-Demand OCR
-            let pipeline = VisionFramePipeline(
+            // Engine B + C: ZXingCpp (C++20) + Vision Barcodes + Automatic Label-Lock OCR
+            let pipeline = BarcodeFramePipeline(
                 onBarcodeDetected: { [weak self] result in
                     Task { @MainActor [weak self] in
                         self?.deliverScanResult(result)
                     }
                 },
-                onOCRFinished: { [weak self] result, errorMsg in
+                onStatusHint: { [weak self] message, isError in
+                    Task { @MainActor [weak self] in
+                        self?.onStatusHint?(message, isError)
+                    }
+                },
+                onManualOCRFinished: { [weak self] result, errorMsg in
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         if let result {
@@ -972,46 +1205,43 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
                     }
                 }
             )
-            visionPipeline = pipeline
+            framePipeline = pipeline
 
             let videoOutput = AVCaptureVideoDataOutput()
             videoOutput.alwaysDiscardsLateVideoFrames = true
+            // Native hardware YUV 4:2:0 full-range -> zero-copy direct luminance input to ZXingCpp & Vision
             videoOutput.videoSettings = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
             ]
             if session.canAddOutput(videoOutput) {
                 session.addOutput(videoOutput)
                 videoOutput.setSampleBufferDelegate(pipeline, queue: pipeline.queue)
             }
 
-            // Pick highest crisp resolution compatible with both outputs
             let resolutionBadge: String
             if session.canSetSessionPreset(.hd4K3840x2160) {
                 session.sessionPreset = .hd4K3840x2160
-                resolutionBadge = supportsMacro ? "4K • Oto-Makro" : "4K • Vision"
+                resolutionBadge = supportsMacro ? "4K • ZXing + Makro" : "4K • ZXing"
             } else if session.canSetSessionPreset(.hd1920x1080) {
                 session.sessionPreset = .hd1920x1080
-                resolutionBadge = supportsMacro ? "HD • Oto-Makro" : "HD • Vision"
+                resolutionBadge = supportsMacro ? "HD • ZXing + Makro" : "HD • ZXing"
             } else if session.canSetSessionPreset(.high) {
                 session.sessionPreset = .high
-                resolutionBadge = supportsMacro ? "Oto-Makro" : "Oto-Odak"
+                resolutionBadge = supportsMacro ? "ZXing + Makro" : "ZXing"
             } else {
-                resolutionBadge = "Oto-Odak"
+                resolutionBadge = "ZXing"
             }
 
             session.commitConfiguration()
 
-            // Recompute max zoom after sessionPreset settles
             maxAllowedZoomFactor = min(device.activeFormat.videoMaxZoomFactor, wideBaseFactor * 5.0)
 
-            // Configure fast autofocus, exposure, and initial 1.5x framing
             do {
                 try device.lockForConfiguration()
                 if device.isFocusModeSupported(.continuousAutoFocus) {
                     device.focusMode = .continuousAutoFocus
                 }
                 if device.isSmoothAutoFocusSupported {
-                    // Disable slow cinematic smooth focus so barcode autofocus snaps immediately
                     device.isSmoothAutoFocusEnabled = false
                 }
                 if !device.isVirtualDevice && device.isAutoFocusRangeRestrictionSupported {
@@ -1025,8 +1255,6 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
                 }
                 device.isSubjectAreaChangeMonitoringEnabled = true
 
-                // Initial 1.5x zoom: comfortable distance for small curved Data Matrix labels
-                // while preserving automatic Ultra-Wide Macro switching on iPhone Pro
                 let initialFactor = max(
                     device.minAvailableVideoZoomFactor,
                     min(wideBaseFactor * 1.5, maxAllowedZoomFactor)
@@ -1069,7 +1297,7 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
     private func deliverScanResult(_ result: OpticalScanResult) {
         guard !hasHandledResult else { return }
         hasHandledResult = true
-        visionPipeline?.stop()
+        framePipeline?.stop()
         setTorch(enabled: false)
 
         let feedback = UINotificationFeedbackGenerator()
@@ -1095,7 +1323,7 @@ private final class ScannerViewController: UIViewController, AVCaptureMetadataOu
             return
         }
 
-        let cleaned = VisionFramePipeline.sanitizePayload(raw)
+        let cleaned = BarcodeFramePipeline.sanitizePayload(raw)
         guard !cleaned.isEmpty else { return }
 
         let formatLabel = Self.mapFormatLabel(readable.type)

@@ -13,9 +13,15 @@ let package = Package(
             targets: ["TupTakip"]
         )
     ],
+    dependencies: [
+        .package(url: "https://github.com/zxing-cpp/zxing-cpp.git", from: "3.2.3")
+    ],
     targets: [
         .target(
             name: "TupTakip",
+            dependencies: [
+                .product(name: "ZXingCpp", package: "zxing-cpp")
+            ],
             path: "Sources/TupTakip",
             resources: [
                 .copy("PrivacyInfo.xcprivacy")

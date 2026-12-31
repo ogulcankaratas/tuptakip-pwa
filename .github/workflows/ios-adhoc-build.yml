@@ -155,6 +155,7 @@ jobs:
           sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]+\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
           xcodegen generate
           grep -q "PrivacyInfo.xcprivacy" TupTakip.xcodeproj/project.pbxproj && echo "PrivacyInfo.xcprivacy bundled OK"
+          xcodebuild -resolvePackageDependencies -project TupTakip.xcodeproj -scheme TupTakip
 
       - name: Fetch/Create Signing Certificate & Ad Hoc Provisioning Profile
         run: |

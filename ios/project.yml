@@ -6,6 +6,11 @@ options:
     iOS: "16.0"
   xcodeVersion: "16.0"
 
+packages:
+  ZXingCpp:
+    url: https://github.com/zxing-cpp/zxing-cpp.git
+    from: 3.2.3
+
 targets:
   TupTakip:
     type: application
@@ -14,6 +19,9 @@ targets:
     sources:
       - path: Sources/TupTakip
       - path: Resources/Assets.xcassets
+    dependencies:
+      - package: ZXingCpp
+        product: ZXingCpp
     settings:
       base:
         PRODUCT_NAME: TupTakip

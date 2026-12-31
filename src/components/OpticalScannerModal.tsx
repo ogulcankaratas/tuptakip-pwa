@@ -19,6 +19,7 @@ import {
   ParsedOpticalCylinder,
   parseOpticalCylinderPayload
 } from '../lib/barcodeParser';
+import { startZxingVideoLoop } from '../lib/zxingWasmScanner';
 import {
   hasNativeScanner,
   openNativeScanner,
@@ -99,12 +100,17 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
 
   const scannerRef = useRef<Html5QrcodeType | null>(null);
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const stopZxingLoopRef = useRef<(() => void) | null>(null);
   const lastCodeTimeRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
   const nativeScannerAvailable = hasNativeScanner();
 
   const stopCamera = async () => {
+    if (stopZxingLoopRef.current) {
+      stopZxingLoopRef.current();
+      stopZxingLoopRef.current = null;
+    }
     const track = videoTrackRef.current;
     if (track && isTorchOn) {
       try {
@@ -214,6 +220,10 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
       const stream = videoEl?.srcObject as MediaStream | null;
       const track = stream?.getVideoTracks()?.[0] ?? null;
       videoTrackRef.current = track;
+      stopZxingLoopRef.current = startZxingVideoLoop(
+        () => document.querySelector(`#${readerId} video`) as HTMLVideoElement | null,
+        ({ rawValue, formatLabel }) => handleDecoded(rawValue, formatLabel)
+      );
       let caps: ExtendedCapabilities | undefined;
       if (track && typeof track.getCapabilities === 'function') {
         caps = track.getCapabilities() as ExtendedCapabilities;

@@ -14,7 +14,7 @@ final class WebViewController: ObservableObject {
         loadErrorMessage = nil
         isLoading = true
         var request = URLRequest(url: url)
-        request.cachePolicy = .useProtocolCachePolicy
+        request.cachePolicy = .reloadRevalidatingCacheData
         request.timeoutInterval = 20
         webView?.load(request)
     }
