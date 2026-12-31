@@ -99,18 +99,15 @@ export const HomeGridPage: React.FC = () => {
     let anomaly = 0;
     let empty = 0;
     let active = 0;
-    let full = 0;
     for (const c of cylinders) {
       if (c.status === 'Kullanımda') active++;
       if (c.status === 'Boş') empty++;
-      if (c.status === 'Depoda Dolu') full++;
       if (c.has_anomaly) anomaly++;
       if (computeLiveTelemetry(c, nowMs).isCritical) critical++;
     }
     const teslimCount = documents.filter((d) => d.doc_type === 'teslim').length;
     const satisCount = documents.filter((d) => d.doc_type === 'satis').length;
-    const readyPct = cylinders.length > 0 ? Math.round(((active + full) / cylinders.length) * 100) : 0;
-    return { critical, anomaly, empty, active, full, readyPct, teslimCount, satisCount };
+    return { critical, anomaly, empty, active, teslimCount, satisCount };
   }, [cylinders, documents, nowMs]);
 
   const handleRefreshAll = async () => {
@@ -257,27 +254,6 @@ export const HomeGridPage: React.FC = () => {
 
   return (
     <div className="flex-1 min-h-[calc(100dvh-34px)] flex flex-col bg-[#0D0E12] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] gap-2">
-      {/* Kompakt Kobalt Özet / Başlık Kapsülü */}
-      <header className="rounded-[24px] bg-[#1A3BF5] text-white px-4 py-3 flex items-center justify-between gap-2 shadow-[0_10px_24px_rgba(26,59,245,0.28)]">
-        <div className="min-w-0">
-          <h1 className="text-[17px] font-black tracking-tight leading-none truncate">
-            TüpTakip Mobil
-          </h1>
-          <p className="text-[11px] font-semibold text-blue-100 mt-1 truncate">
-            {stats.active} aktif • {stats.full} dolu • {stats.empty} boş
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => navigate('/depo')}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold tabular-nums transition"
-        >
-          <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
-          <span>%{stats.readyPct} Hazır</span>
-        </button>
-      </header>
-
       {/* Canlı Kritik / Sızıntı Uyarısı (Yalnızca alarm varsa tek ince şerit) */}
       {(stats.critical > 0 || stats.anomaly > 0) && (
         <button
