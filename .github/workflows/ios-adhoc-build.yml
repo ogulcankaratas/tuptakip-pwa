@@ -1,0 +1,213 @@
+name: iOS Ad Hoc USB Kurulum Paketi (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: 'Uygulama Sürüm Numarası (örn. 2.0.0)'
+        required: false
+        default: '2.0.0'
+      device_name:
+        description: 'Apple Developer hesabında görünecek cihaz adı'
+        required: false
+        default: 'TupTakip Test iPhone'
+      runner:
+        description: 'macOS Runner (xcode-27: Xcode 27 / iOS 27 SDK)'
+        required: false
+        type: choice
+        default: 'xcode-27'
+        options:
+          - 'xcode-27'
+          - 'macos-26'
+          - 'macos-26-intel'
+
+jobs:
+  build-adhoc-ipa:
+    name: Build & Sign Ad Hoc IPA (USB Direct Install)
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    steps:
+      - name: Select Stable Xcode 27 (iOS 27 SDK)
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE_APP="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            XCODE_APP="$(ls -d /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          echo "Selected Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Verify & Normalize Required Secrets
+        env:
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RAW_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          RAW_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          RAW_ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          RAW_CERT_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+          RAW_ADHOC_DEVICE_UDID: ${{ secrets.ADHOC_DEVICE_UDID }}
+        run: |
+          APPLE_TEAM_ID="$(printf '%s' "$RAW_APPLE_TEAM_ID" | tr -d '[:space:]')"
+          ASC_KEY_ID="$(printf '%s' "$RAW_ASC_KEY_ID" | tr -d '[:space:]')"
+          ASC_ISSUER_ID="$(printf '%s' "$RAW_ASC_ISSUER_ID" | tr -d '[:space:]')"
+          DEVICE_UDID="$(printf '%s' "$RAW_ADHOC_DEVICE_UDID" | tr -d '[:space:]')"
+          echo "::add-mask::$APPLE_TEAM_ID"
+          echo "::add-mask::$ASC_KEY_ID"
+          echo "::add-mask::$ASC_ISSUER_ID"
+          echo "::add-mask::$DEVICE_UDID"
+
+          for var in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID DEVICE_UDID; do
+            if [ -z "${!var}" ]; then
+              echo "HATA: GitHub Repository Secret eksik: $var" >&2
+              exit 1
+            fi
+          done
+          if [ -z "$RAW_ASC_PRIVATE_KEY" ]; then
+            echo "HATA: GitHub Repository Secret eksik: ASC_PRIVATE_KEY" >&2
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/asc_keys"
+          KEY_FILE="$RUNNER_TEMP/asc_keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$RAW_ASC_PRIVATE_KEY" | tr -d '\r' > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          openssl pkey -in "$KEY_FILE" -noout -text >/dev/null
+          echo "ASC API private key validated OK"
+
+          CERT_KEY_FILE="$RUNNER_TEMP/asc_keys/cert_key.pem"
+          if [ -n "$RAW_CERT_PRIVATE_KEY" ]; then
+            printf '%s\n' "$RAW_CERT_PRIVATE_KEY" | tr -d '\r' > "$CERT_KEY_FILE"
+            chmod 600 "$CERT_KEY_FILE"
+            openssl pkey -in "$CERT_KEY_FILE" -noout -text >/dev/null
+            echo "Reusable CERTIFICATE_PRIVATE_KEY validated OK"
+          else
+            openssl genrsa -out "$CERT_KEY_FILE" 2048
+            chmod 600 "$CERT_KEY_FILE"
+            echo "Generated ephemeral certificate key"
+          fi
+
+          {
+            echo "CLEAN_TEAM_ID=$APPLE_TEAM_ID"
+            echo "CLEAN_KEY_ID=$ASC_KEY_ID"
+            echo "CLEAN_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "CLEAN_DEVICE_UDID=$DEVICE_UDID"
+            echo "KEY_FILE=$KEY_FILE"
+            echo "CERT_KEY_FILE=$CERT_KEY_FILE"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache XcodeGen & Codemagic CLI Tools
+        id: cache-tools
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.tuptakip-ci-tools
+            ~/Library/Caches/pip
+          key: ios-ci-tools-v2-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install XcodeGen & Codemagic CLI Tools
+        run: |
+          TOOLS_DIR="$HOME/.tuptakip-ci-tools"
+          mkdir -p "$TOOLS_DIR/bin"
+
+          if [ ! -x "$TOOLS_DIR/xcodegen/xcodegen/bin/xcodegen" ]; then
+            echo "Downloading XcodeGen..."
+            curl -fL --retry 3 --connect-timeout 15 \
+              https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+              -o "$RUNNER_TEMP/xcodegen.zip"
+            rm -rf "$TOOLS_DIR/xcodegen"
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$TOOLS_DIR/xcodegen"
+          else
+            echo "Using cached XcodeGen"
+          fi
+          ln -sf "$TOOLS_DIR/xcodegen/xcodegen/bin/xcodegen" "$TOOLS_DIR/bin/xcodegen"
+          echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
+
+          if [ ! -x "$TOOLS_DIR/cm-venv/bin/app-store-connect" ]; then
+            echo "Installing codemagic-cli-tools (prefer-binary)..."
+            python3 -m venv "$TOOLS_DIR/cm-venv"
+            "$TOOLS_DIR/cm-venv/bin/pip" install --prefer-binary --no-input codemagic-cli-tools
+          else
+            echo "Using cached codemagic-cli-tools"
+          fi
+          echo "$TOOLS_DIR/cm-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Register iPhone UDID & Refresh Ad Hoc Profile
+        env:
+          DEVICE_NAME: ${{ inputs.device_name || 'TupTakip Test iPhone' }}
+          BUNDLE_ID: app.tuptakip.ios
+        run: |
+          CM_PY="$HOME/.tuptakip-ci-tools/cm-venv/bin/python"
+          "$CM_PY" -c "import jwt, requests" 2>/dev/null || \
+            "$HOME/.tuptakip-ci-tools/cm-venv/bin/pip" install --quiet PyJWT cryptography requests
+          "$CM_PY" ios/scripts/register-adhoc-device.py
+
+      - name: Generate Xcode Project from ios/project.yml
+        working-directory: ios
+        env:
+          MARKETING_VERSION: ${{ inputs.marketing_version || '2.0.0' }}
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${MARKETING_VERSION}" Support/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Support/Info.plist
+          sed -i '' -E "s/MARKETING_VERSION: \"[^\"]+\"/MARKETING_VERSION: \"${MARKETING_VERSION}\"/" project.yml
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]+\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
+          xcodegen generate
+          grep -q "PrivacyInfo.xcprivacy" TupTakip.xcodeproj/project.pbxproj && echo "PrivacyInfo.xcprivacy bundled OK"
+
+      - name: Fetch/Create Signing Certificate & Ad Hoc Provisioning Profile
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "app.tuptakip.ios" \
+            --type IOS_APP_ADHOC \
+            --issuer-id "$CLEAN_ISSUER_ID" \
+            --key-id "$CLEAN_KEY_ID" \
+            --private-key "@file:$KEY_FILE" \
+            --certificate-key "@file:$CERT_KEY_FILE" \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/TupTakip.xcodeproj
+
+      - name: Build Signed Ad Hoc IPA
+        run: |
+          xcode-project build-ipa \
+            --project ios/TupTakip.xcodeproj \
+            --scheme TupTakip
+          ls -lh build/ios/ipa/*.ipa
+
+      - name: Verify Ad Hoc Provisioning Profile in IPA
+        run: |
+          python3 - <<'PY'
+          import plistlib, subprocess, zipfile
+          from pathlib import Path
+
+          ipas = list(Path("build/ios/ipa").glob("*.ipa"))
+          assert ipas, "No .ipa found in build/ios/ipa/"
+          ipa = ipas[0]
+          with zipfile.ZipFile(ipa) as zf:
+              provs = [n for n in zf.namelist() if n.endswith(".app/embedded.mobileprovision")]
+              assert provs, "Missing embedded.mobileprovision inside IPA"
+              raw = zf.read(provs[0])
+          xml = subprocess.check_output(["security", "cms", "-D"], input=raw)
+          plist = plistlib.loads(xml)
+          devices = plist.get("ProvisionedDevices") or []
+          assert devices, "No ProvisionedDevices in embedded.mobileprovision (expected Ad Hoc)"
+          print(
+              f"Verified Ad Hoc IPA: {ipa.name} ({ipa.stat().st_size} bytes), "
+              f"profile={plist.get('Name')}, devices={len(devices)}, "
+              f"expires={plist.get('ExpirationDate')}"
+          )
+          PY
+
+      - name: Upload Ad Hoc IPA Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: TupTakip-iOS-AdHoc-IPA
+          path: build/ios/ipa/*.ipa
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Clean Up Temporary Keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc_keys"
