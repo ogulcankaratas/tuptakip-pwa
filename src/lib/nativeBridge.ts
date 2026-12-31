@@ -60,6 +60,7 @@ const VALID_FORMATS: OpticalFormatLabel[] = [
   'Code 128',
   'Code 39',
   'EAN-13',
+  'OCR',
   'Manuel'
 ];
 

@@ -24,6 +24,7 @@ import { OpticalScannerModal, OpticalScanResultPayload } from '../components/Opt
 import { useCylinders } from '../store/CylinderContext';
 import { useField } from '../store/FieldContext';
 import { computeLiveTelemetry, formatTR } from '../lib/physics';
+import { buildAutoCreateInput } from '../lib/barcodeParser';
 import { Cylinder, OpticalFormatLabel } from '../types/cylinder';
 import {
   Customer,
@@ -64,7 +65,7 @@ export const DocumentFormPage: React.FC = () => {
   const { docType } = useParams<{ docType: string }>();
   const navigate = useNavigate();
 
-  const { cylinders, getByQr, recordOpticalScan, pushToast } = useCylinders();
+  const { cylinders, getByQr, addCylinder, recordOpticalScan, pushToast } = useCylinders();
   const { customers, documents, operatorProfile, addCustomer, saveFieldDocument } = useField();
 
   const resolvedType: FieldDocumentType =
@@ -177,14 +178,26 @@ export const DocumentFormPage: React.FC = () => {
 
   const handleOpticalScan = (payload: OpticalScanResultPayload) => {
     const found = getByQr(payload.normalizedCode) ?? getByQr(payload.raw_qr_value);
-    if (!found) {
-      return {
-        ok: false,
-        message: `${payload.normalizedCode} kayıtlı değil — önce Tüp Kartı Oluşturma'dan ekleyin.`
-      };
+    if (found) {
+      recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
+      return addCylinderToList(found, activeTab, payload.formatLabel);
     }
-    recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
-    return addCylinderToList(found, activeTab, payload.formatLabel);
+
+    const defaultStatus =
+      activeTab === 'alinan' && conditionFilter === 'Boş' ? 'Boş' : 'Depoda Dolu';
+    const created = addCylinder(
+      buildAutoCreateInput(payload.parsed, payload.formatLabel, {
+        status: defaultStatus,
+        location: operatorProfile.vehicle_plate
+      })
+    );
+    const added = addCylinderToList(created, activeTab, payload.formatLabel);
+    return {
+      ok: added.ok,
+      message: `${created.qr_code} (${created.gas_type}, ${created.water_volume_liters} L) kaydedildi ve ${
+        activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'
+      } listesine eklendi`
+    };
   };
 
   const toggleItemCondition = (qrCode: string, direction: FieldDocumentDirection) => {

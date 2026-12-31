@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { OpticalFormatLabel } from '../types/cylinder';
 import {
+  extractOpticalCode,
+  ParsedOpticalCylinder,
+  parseOpticalCylinderPayload
+} from '../lib/barcodeParser';
+import {
   hasNativeScanner,
   openNativeScanner,
   subscribeNativeScan,
@@ -37,6 +42,7 @@ export interface OpticalScanResultPayload {
   raw_qr_value: string;
   normalizedCode: string;
   formatLabel: OpticalFormatLabel;
+  parsed: ParsedOpticalCylinder;
 }
 
 interface OpticalScannerModalProps {
@@ -48,14 +54,7 @@ interface OpticalScannerModalProps {
   onClose: () => void;
 }
 
-export function extractOpticalCode(rawText: string): string {
-  const trimmed = rawText.trim();
-  const urlMatch = trimmed.match(/\/t\/([A-Za-z0-9_-]+)/i);
-  if (urlMatch && urlMatch[1]) {
-    return decodeURIComponent(urlMatch[1]).toUpperCase();
-  }
-  return trimmed.toUpperCase();
-}
+export { extractOpticalCode };
 
 function resolveOpticalFormatLabel(result?: Html5QrcodeResult): OpticalFormatLabel {
   const name = (result?.result?.format?.formatName ?? '').toUpperCase();
@@ -136,9 +135,10 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
   };
 
   const handleDecoded = (rawText: string, formatLabel: OpticalFormatLabel) => {
-    const raw_qr_value = rawText.trim();
-    if (!raw_qr_value) return;
-    const normalizedCode = extractOpticalCode(raw_qr_value);
+    const parsed = parseOpticalCylinderPayload(rawText);
+    const raw_qr_value = parsed.rawValue;
+    if (!raw_qr_value || !parsed.normalizedCode) return;
+    const normalizedCode = parsed.normalizedCode;
     const now = Date.now();
 
     if (
@@ -149,7 +149,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
     }
     lastCodeTimeRef.current = { code: normalizedCode, at: now };
 
-    const result = onScanRef.current({ raw_qr_value, normalizedCode, formatLabel });
+    const result = onScanRef.current({ raw_qr_value, normalizedCode, formatLabel, parsed });
     const ok = result ? result.ok : true;
     const message = result?.message ?? `${normalizedCode} okundu`;
     triggerNativeHaptic(ok ? 'success' : 'warning');
@@ -254,10 +254,10 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
       handleDecoded(rawValue, formatLabel);
     });
 
-    if (!nativeScannerAvailable) {
+    if (nativeScannerAvailable) {
       const timer = window.setTimeout(() => {
-        void startCamera(framePreset);
-      }, 120);
+        openNativeScanner(framePreset);
+      }, 60);
       return () => {
         window.clearTimeout(timer);
         unsub();
@@ -265,7 +265,11 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
       };
     }
 
+    const timer = window.setTimeout(() => {
+      void startCamera(framePreset);
+    }, 120);
     return () => {
+      window.clearTimeout(timer);
       unsub();
       void stopCamera();
     };

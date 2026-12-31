@@ -9,9 +9,9 @@ struct ContentView: View {
     @State private var scannerPreset: ScannerFramePreset = .square
     @State private var showSettings = false
 
-    private let appBackground = Color(red: 0.957, green: 0.957, blue: 0.961)
-    private let brandOrange = Color(red: 0.941, green: 0.353, blue: 0.078)
-    private let brandDeepOrange = Color(red: 0.847, green: 0.173, blue: 0.051)
+    private let appBackground = Color(red: 0.051, green: 0.055, blue: 0.071)
+    private let brandCobalt = Color(red: 0.102, green: 0.231, blue: 0.961)
+    private let brandDeepCobalt = Color(red: 0.078, green: 0.184, blue: 0.820)
 
     var body: some View {
         ZStack {
@@ -75,7 +75,7 @@ struct ContentView: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [brandOrange, brandDeepOrange],
+                            colors: [brandCobalt, brandDeepCobalt],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -86,19 +86,19 @@ struct ContentView: View {
                             .font(.system(size: 36, weight: .bold))
                             .foregroundStyle(.white)
                     }
-                    .shadow(color: brandOrange.opacity(0.28), radius: 14, y: 6)
+                    .shadow(color: brandCobalt.opacity(0.38), radius: 16, y: 6)
 
                 VStack(spacing: 4) {
                     Text("TüpTakip Mobil")
                         .font(.title2.weight(.heavy))
-                        .foregroundStyle(Color(red: 0.059, green: 0.090, blue: 0.165))
+                        .foregroundStyle(.white)
                     Text("Saha Gaz Tüpü & İrsaliye Takibi")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.65))
                 }
 
                 ProgressView()
-                    .tint(brandOrange)
+                    .tint(brandCobalt)
                     .padding(.top, 4)
             }
         }
@@ -114,10 +114,11 @@ struct ContentView: View {
 
                 Text("Sunucuya Bağlanılamadı")
                     .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
 
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
 
@@ -126,12 +127,13 @@ struct ContentView: View {
                         webController.load(url: config.serverURL)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(brandOrange)
+                    .tint(brandCobalt)
 
                     Button("Sunucu Ayarları") {
                         showSettings = true
                     }
                     .buttonStyle(.bordered)
+                    .tint(.white)
                 }
             }
             .padding(24)

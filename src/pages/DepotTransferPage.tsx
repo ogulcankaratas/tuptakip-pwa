@@ -19,6 +19,7 @@ import { OpticalScannerModal, OpticalScanResultPayload } from '../components/Opt
 import { useCylinders } from '../store/CylinderContext';
 import { useField } from '../store/FieldContext';
 import { computeLiveTelemetry, formatTimestampTR, formatTR } from '../lib/physics';
+import { buildAutoCreateInput } from '../lib/barcodeParser';
 import { Cylinder, OpticalFormatLabel } from '../types/cylinder';
 import {
   DEPOT_AND_VEHICLE_LOCATIONS,
@@ -47,7 +48,13 @@ function toTransferItem(cyl: Cylinder, scanFormat?: OpticalFormatLabel): DepotTr
 }
 
 export const DepotTransferPage: React.FC = () => {
-  const { cylinders, getByQr, recordOpticalScan, pushToast } = useCylinders();
+  const {
+    cylinders,
+    getByQr,
+    addCylinder: createCylinder,
+    recordOpticalScan,
+    pushToast
+  } = useCylinders();
   const { operatorProfile, transfers, saveDepotTransfer } = useField();
 
   const [sourceLocation, setSourceLocation] = useState<string>(operatorProfile.vehicle_plate);
@@ -107,11 +114,22 @@ export const DepotTransferPage: React.FC = () => {
 
   const handleOpticalScan = (payload: OpticalScanResultPayload) => {
     const found = getByQr(payload.normalizedCode) ?? getByQr(payload.raw_qr_value);
-    if (!found) {
-      return { ok: false, message: `${payload.normalizedCode} envanterde bulunamadı.` };
+    if (found) {
+      recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
+      return addCylinder(found, payload.formatLabel);
     }
-    recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
-    return addCylinder(found, payload.formatLabel);
+
+    const created = createCylinder(
+      buildAutoCreateInput(payload.parsed, payload.formatLabel, {
+        status: conditionFilter === 'Boş' ? 'Boş' : 'Depoda Dolu',
+        location: sourceLocation
+      })
+    );
+    const added = addCylinder(created, payload.formatLabel);
+    return {
+      ok: added.ok,
+      message: `${created.qr_code} (${created.gas_type}, ${created.water_volume_liters} L) kaydedildi ve transfer listesine eklendi`
+    };
   };
 
   const handleSaveTransfer = async () => {

@@ -15,6 +15,7 @@ import { GasBadge } from '../components/GasBadge';
 import { OpticalScannerModal, OpticalScanResultPayload } from '../components/OpticalScannerModal';
 import { useCylinders } from '../store/CylinderContext';
 import { computeLiveTelemetry, formatTR } from '../lib/physics';
+import { buildAutoCreateInput } from '../lib/barcodeParser';
 import { shareCsvNative } from '../lib/nativeBridge';
 
 type RefillFilter = 'empty' | 'empty_critical' | 'all';
@@ -23,6 +24,7 @@ export const CylinderRefillPage: React.FC = () => {
   const {
     cylinders,
     getByQr,
+    addCylinder,
     recordOpticalScan,
     markAsFullInStock,
     bulkRestockEmpty,
@@ -50,12 +52,22 @@ export const CylinderRefillPage: React.FC = () => {
 
   const handleOpticalRefillScan = (payload: OpticalScanResultPayload) => {
     const found = getByQr(payload.normalizedCode) ?? getByQr(payload.raw_qr_value);
-    if (!found) {
-      return { ok: false, message: `${payload.normalizedCode} envanterde kayıtlı değil.` };
+    if (found) {
+      recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
+      markAsFullInStock(found.qr_code, 'Ana Depo');
+      return { ok: true, message: `${found.qr_code} tam dolu olarak Ana Depo stoğuna alındı` };
     }
-    recordOpticalScan(found.qr_code, payload.raw_qr_value, payload.formatLabel);
-    markAsFullInStock(found.qr_code, 'Ana Depo');
-    return { ok: true, message: `${found.qr_code} tam dolu olarak Ana Depo stoğuna alındı` };
+
+    const created = addCylinder(
+      buildAutoCreateInput(payload.parsed, payload.formatLabel, {
+        status: 'Depoda Dolu',
+        location: 'Ana Depo'
+      })
+    );
+    return {
+      ok: true,
+      message: `${created.qr_code} (${created.gas_type}, ${created.water_volume_liters} L) yeni kart açılıp Ana Depo dolu stoğuna alındı`
+    };
   };
 
   const handleExportCsv = () => {

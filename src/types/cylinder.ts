@@ -6,6 +6,7 @@ export type OpticalFormatLabel =
   | 'Code 128'
   | 'Code 39'
   | 'EAN-13'
+  | 'OCR'
   | 'Manuel';
 
 export type GasType =
@@ -113,7 +114,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderColor: '#FFFFFF',
     shoulderText: '#0F172A',
     shoulderLabel: 'Beyaz Omuz (EN 1089-3)',
-    defaultTareByVolume: { 10: 14.5, 40: 52.0, 50: 64.0 },
+    defaultTareByVolume: { 5: 8.5, 10: 14.5, 40: 52.0, 50: 64.0 },
     defaultFlowLpm: 6,
     flowPresets: [
       { label: '2 L/dk', sublabel: 'Nazal Kanül', lpm: 2, group: 'Medikal' },
@@ -135,7 +136,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderText: '#0F172A',
     shoulderLabel: 'Beyaz-Siyah Omuz (EN 1089-3)',
     striped: true,
-    defaultTareByVolume: { 10: 14.2, 40: 51.0, 50: 63.0 },
+    defaultTareByVolume: { 5: 8.2, 10: 14.2, 40: 51.0, 50: 63.0 },
     defaultFlowLpm: 8,
     flowPresets: [
       { label: '2 L/dk', sublabel: 'Nazal', lpm: 2, group: 'Medikal' },
@@ -156,7 +157,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderColor: '#15803D',
     shoulderText: '#FFFFFF',
     shoulderLabel: 'Koyu Yeşil Omuz (EN 1089-3)',
-    defaultTareByVolume: { 10: 15.0, 40: 54.0, 50: 65.0 },
+    defaultTareByVolume: { 5: 8.8, 10: 15.0, 40: 54.0, 50: 65.0 },
     defaultFlowLpm: 12,
     flowPresets: [
       { label: '12 L/dk', sublabel: 'TIG Kaynak', lpm: 12, group: 'Endüstriyel' },
@@ -177,7 +178,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderColor: '#1E293B',
     shoulderText: '#FFFFFF',
     shoulderLabel: 'Siyah Omuz (EN 1089-3)',
-    defaultTareByVolume: { 10: 15.5, 40: 55.0, 50: 68.0 },
+    defaultTareByVolume: { 5: 9.0, 10: 15.5, 40: 55.0, 50: 68.0 },
     defaultFlowLpm: 16,
     flowPresets: [
       { label: '12 L/dk', sublabel: 'TIG / Süpürme', lpm: 12, group: 'Endüstriyel' },
@@ -199,7 +200,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderLabel: 'Gri Omuz — Sıvılaştırılmış',
     litersPerKg: 546,
     fillRatioKgPerLiter: 0.75,
-    defaultTareByVolume: { 10: 15.5, 40: 46.5, 50: 58.0 },
+    defaultTareByVolume: { 5: 9.2, 10: 15.5, 40: 46.5, 50: 58.0 },
     defaultFlowLpm: 14.5,
     defaultFlowKgPerHour: 1.6,
     flowPresets: [
@@ -222,7 +223,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderLabel: 'Mavi Omuz — Sıvılaştırılmış',
     litersPerKg: 546,
     fillRatioKgPerLiter: 0.75,
-    defaultTareByVolume: { 10: 14.0, 40: 48.0, 50: 60.0 },
+    defaultTareByVolume: { 5: 8.4, 10: 14.0, 40: 48.0, 50: 60.0 },
     defaultFlowLpm: 4.0,
     defaultFlowKgPerHour: 0.44,
     flowPresets: [
@@ -245,7 +246,7 @@ export const GAS_SPECS: Record<GasType, GasSpec> = {
     shoulderLabel: 'Bordo Omuz — Çözünmüş/Ağırlık',
     litersPerKg: 905,
     fillRatioKgPerLiter: 0.16,
-    defaultTareByVolume: { 10: 18.0, 40: 58.0, 50: 71.0 },
+    defaultTareByVolume: { 5: 10.5, 10: 18.0, 40: 58.0, 50: 71.0 },
     defaultFlowLpm: 12,
     defaultFlowKgPerHour: 0.8,
     flowPresets: [
@@ -279,4 +280,4 @@ export const PRESET_LOCATIONS = [
   'Kaynak Atölyesi'
 ];
 
-export const STANDARD_VOLUMES = [10, 40, 50] as const;
+export const STANDARD_VOLUMES = [5, 10, 40, 50] as const;

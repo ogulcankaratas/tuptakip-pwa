@@ -5,6 +5,7 @@ import { useCylinders } from '../store/CylinderContext';
 import { computeLiveTelemetry } from '../lib/physics';
 import { useLiveNow } from '../hooks/useLiveNow';
 import { isLocalDevHost, switchDevSurface } from '../lib/appSurface';
+import { buildAdminPrefillUrl, parseOpticalCylinderPayload } from '../lib/barcodeParser';
 import {
   isIosNativeApp,
   notifyNativeAppReady,
@@ -64,26 +65,23 @@ export const Layout: React.FC = () => {
       ) {
         return;
       }
-      const trimmed = rawValue.trim();
-      const urlMatch = trimmed.match(/\/t\/([A-Za-z0-9_-]+)/i);
-      const lookupCode = urlMatch?.[1]
-        ? decodeURIComponent(urlMatch[1]).toUpperCase()
-        : trimmed.toUpperCase();
-      const found = getByQr(lookupCode) ?? getByQr(trimmed);
+      const parsed = parseOpticalCylinderPayload(rawValue);
+      if (!parsed.normalizedCode) return;
+      const found = getByQr(parsed.normalizedCode) ?? getByQr(parsed.rawValue);
       if (found) {
-        recordOpticalScan(found.qr_code, trimmed, formatLabel);
+        recordOpticalScan(found.qr_code, parsed.rawValue, formatLabel);
         navigate(`/t/${encodeURIComponent(found.qr_code)}`, {
-          state: { raw_qr_value: trimmed, formatLabel }
+          state: { raw_qr_value: parsed.rawValue, formatLabel }
         });
       } else {
         pushToast({
           tone: 'warning',
-          title: `${formatLabel} Okundu (Kayıtlı Değil)`,
-          description: `${trimmed} yeni tüp olarak eklenebilir.`
+          title: `${formatLabel} Okundu: ${parsed.normalizedCode}`,
+          description: parsed.gasType
+            ? `${parsed.gasType} bilgileri dolduruldu, kaydedebilirsiniz.`
+            : `${parsed.normalizedCode} yeni tüp olarak eklenebilir.`
         });
-        navigate(
-          `/admin?tab=inventory&prefill_qr=${encodeURIComponent(trimmed)}&prefill_format=${encodeURIComponent(formatLabel)}`
-        );
+        navigate(buildAdminPrefillUrl(parsed, formatLabel));
       }
     });
   }, [iosNative, location.pathname, getByQr, recordOpticalScan, navigate, pushToast]);

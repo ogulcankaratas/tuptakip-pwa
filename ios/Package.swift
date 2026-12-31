@@ -23,6 +23,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("WebKit"),
                 .linkedFramework("AVFoundation"),
+                .linkedFramework("CoreImage"),
+                .linkedFramework("Vision"),
                 .linkedFramework("UIKit")
             ]
         )

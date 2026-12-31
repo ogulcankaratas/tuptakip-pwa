@@ -22,6 +22,12 @@ import { useCylinders } from '../store/CylinderContext';
 import { OpticalFormatLabel } from '../types/cylinder';
 import { MobileHeader } from '../components/MobileHeader';
 import {
+  buildAdminPrefillUrl,
+  buildAutoCreateInput,
+  ParsedOpticalCylinder,
+  parseOpticalCylinderPayload
+} from '../lib/barcodeParser';
+import {
   hasNativeScanner,
   openNativeScanner,
   subscribeNativeScan,
@@ -45,15 +51,7 @@ interface LastOpticalScan {
   normalizedCode: string;
   formatLabel: OpticalFormatLabel;
   matched: boolean;
-}
-
-function extractLookupCode(rawText: string): string {
-  const trimmed = rawText.trim();
-  const urlMatch = trimmed.match(/\/t\/([A-Za-z0-9_-]+)/i);
-  if (urlMatch && urlMatch[1]) {
-    return decodeURIComponent(urlMatch[1]).toUpperCase();
-  }
-  return trimmed.toUpperCase();
+  parsed: ParsedOpticalCylinder;
 }
 
 function resolveOpticalFormatLabel(result?: Html5QrcodeResult): OpticalFormatLabel {
@@ -80,6 +78,8 @@ function getFormatBadgeStyle(format: OpticalFormatLabel): string {
       return 'bg-amber-100 text-amber-900 border-amber-300';
     case 'EAN-13':
       return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+    case 'OCR':
+      return 'bg-sky-100 text-sky-900 border-sky-300';
     case 'QR':
       return 'bg-[#EEF0FA] text-[#1A3BF5] border-[#1A3BF5]/25';
     default:
@@ -89,7 +89,7 @@ function getFormatBadgeStyle(format: OpticalFormatLabel): string {
 
 export const ScanPage: React.FC = () => {
   const navigate = useNavigate();
-  const { getByQr, recordOpticalScan, pushToast } = useCylinders();
+  const { getByQr, addCylinder, recordOpticalScan, pushToast } = useCylinders();
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
@@ -154,15 +154,19 @@ export const ScanPage: React.FC = () => {
   const processOpticalPayload = (decodedText: string, formatLabel: OpticalFormatLabel) => {
     if (handledRef.current) return;
 
-    const raw_qr_value = decodedText.trim();
-    const lookupCode = extractLookupCode(raw_qr_value);
+    const parsed = parseOpticalCylinderPayload(decodedText);
+    const raw_qr_value = parsed.rawValue;
+    const lookupCode = parsed.normalizedCode;
+    if (!lookupCode) return;
+
     const found = getByQr(lookupCode) ?? getByQr(raw_qr_value);
 
     setLastScan({
       raw_qr_value,
       normalizedCode: lookupCode,
       formatLabel,
-      matched: Boolean(found)
+      matched: Boolean(found),
+      parsed
     });
 
     if (found) {
@@ -184,8 +188,10 @@ export const ScanPage: React.FC = () => {
       triggerNativeHaptic('warning');
       pushToast({
         tone: 'warning',
-        title: `${formatLabel} Okundu (Kayıtlı Değil)`,
-        description: 'Aşağıdaki butonla bu kodu yeni tüp olarak ekleyebilirsiniz.'
+        title: `${formatLabel} Okundu: ${lookupCode}`,
+        description: parsed.gasType
+          ? `${parsed.gasType}${parsed.volumeLiters ? ` • ${parsed.volumeLiters} L` : ''} — tek dokunuşla kaydedebilirsiniz.`
+          : 'Aşağıdaki butonla bu kodu yeni tüp olarak ekleyebilirsiniz.'
       });
     }
   };
@@ -517,20 +523,63 @@ export const ScanPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="text-xs text-slate-600 font-mono break-all">
-                  Okunan Kod: <strong className="text-[#0D0E12]">{lastScan.raw_qr_value}</strong>
+                  Tüp Kodu: <strong className="text-[#0D0E12]">{lastScan.normalizedCode}</strong>
                 </div>
+                {lastScan.parsed.hasRichMetadata && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {lastScan.parsed.gasType && (
+                      <span className="px-2 py-0.5 rounded-full bg-white text-[10.5px] font-bold text-[#0D0E12] border border-slate-200">
+                        {lastScan.parsed.gasType}
+                      </span>
+                    )}
+                    {lastScan.parsed.volumeLiters && (
+                      <span className="px-2 py-0.5 rounded-full bg-white text-[10.5px] font-mono font-bold text-[#1A3BF5] border border-slate-200">
+                        {lastScan.parsed.volumeLiters} L
+                        {lastScan.parsed.maxPressureBar ? ` / ${lastScan.parsed.maxPressureBar} bar` : ''}
+                      </span>
+                    )}
+                    {lastScan.parsed.serialNumber && (
+                      <span className="px-2 py-0.5 rounded-full bg-white text-[10.5px] font-mono font-semibold text-slate-700 border border-slate-200">
+                        CN {lastScan.parsed.serialNumber}
+                      </span>
+                    )}
+                    {lastScan.parsed.gtt && (
+                      <span className="px-2 py-0.5 rounded-full bg-white text-[10.5px] font-mono font-semibold text-slate-700 border border-slate-200">
+                        GTT {lastScan.parsed.gtt}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {!lastScan.matched && (
-                <Link
-                  to={`/admin?tab=inventory&prefill_qr=${encodeURIComponent(
-                    lastScan.raw_qr_value
-                  )}&prefill_format=${encodeURIComponent(lastScan.formatLabel)}`}
-                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#0D0E12] text-white text-xs font-extrabold"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  Yeni Tüp Olarak Kaydet
-                </Link>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const created = addCylinder(
+                        buildAutoCreateInput(lastScan.parsed, lastScan.formatLabel)
+                      );
+                      void stopCamera();
+                      navigate(`/t/${encodeURIComponent(created.qr_code)}`, {
+                        state: {
+                          raw_qr_value: lastScan.raw_qr_value,
+                          formatLabel: lastScan.formatLabel
+                        }
+                      });
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold shadow-md shadow-[#1A3BF5]/25"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                    Hemen Kaydet ve Aç
+                  </button>
+                  <Link
+                    to={buildAdminPrefillUrl(lastScan.parsed, lastScan.formatLabel)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0D0E12] text-white text-xs font-extrabold"
+                  >
+                    Formda Düzenle
+                  </Link>
+                </div>
               )}
             </div>
           )}

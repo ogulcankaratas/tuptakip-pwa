@@ -27,6 +27,7 @@ import {
   STANDARD_VOLUMES
 } from '../types/cylinder';
 import { computeLiveTelemetry, formatTR } from '../lib/physics';
+import { estimateTareWeight } from '../lib/barcodeParser';
 import { GasBadge } from '../components/GasBadge';
 import { MobileHeader } from '../components/MobileHeader';
 import { shareCsvNative } from '../lib/nativeBridge';
@@ -65,10 +66,13 @@ export const AdminPage: React.FC = () => {
   const [status, setStatus] = useState<CylinderStatus>('Depoda Dolu');
   const [location, setLocation] = useState<string>('Ana Depo');
   const [customQr, setCustomQr] = useState<string>(() => searchParams.get('prefill_qr') ?? '');
+  const [rawScannedQr, setRawScannedQr] = useState<string | undefined>(
+    () => searchParams.get('prefill_raw') ?? undefined
+  );
   const [prefillFormat, setPrefillFormat] = useState<OpticalFormatLabel | undefined>(
     () => (searchParams.get('prefill_format') as OpticalFormatLabel | null) ?? undefined
   );
-  const [notes, setNotes] = useState<string>('');
+  const [notes, setNotes] = useState<string>(() => searchParams.get('prefill_notes') ?? '');
 
   const [selectedQrs, setSelectedQrs] = useState<string[]>(() => cylinders.map((c) => c.qr_code));
   const [includeCriticalInRefill, setIncludeCriticalInRefill] = useState(false);
@@ -79,12 +83,38 @@ export const AdminPage: React.FC = () => {
       setActiveTab(paramTab);
     }
     const pQr = searchParams.get('prefill_qr');
+    const pRaw = searchParams.get('prefill_raw');
+    const pGas = searchParams.get('prefill_gas') as GasType | null;
+    const pVol = Number(searchParams.get('prefill_vol'));
+    const pBar = Number(searchParams.get('prefill_bar'));
+    const pNotes = searchParams.get('prefill_notes');
+    const pFmt = searchParams.get('prefill_format') as OpticalFormatLabel | null;
+
     if (pQr) {
       setCustomQr(pQr);
       setShowAddForm(true);
     }
-    const pFmt = searchParams.get('prefill_format') as OpticalFormatLabel | null;
+    if (pRaw) setRawScannedQr(pRaw);
     if (pFmt) setPrefillFormat(pFmt);
+    if (pNotes) setNotes(pNotes);
+
+    const resolvedGas = pGas && pGas in GAS_SPECS ? pGas : undefined;
+    const resolvedVol = Number.isFinite(pVol) && pVol > 0 ? pVol : undefined;
+
+    if (resolvedGas) {
+      const spec = GAS_SPECS[resolvedGas];
+      setGasType(resolvedGas);
+      setZFactor(spec.defaultZFactor);
+      setMaxBar(Number.isFinite(pBar) && pBar > 0 ? pBar : spec.defaultMaxBar);
+      setTareKg(estimateTareWeight(resolvedGas, resolvedVol ?? volumeL));
+    } else if (Number.isFinite(pBar) && pBar > 0) {
+      setMaxBar(pBar);
+    }
+
+    if (resolvedVol) {
+      setVolumeL(resolvedVol);
+      setTareKg(estimateTareWeight(resolvedGas ?? gasType, resolvedVol));
+    }
   }, [searchParams]);
 
   const handleGasTypeChange = (nextGas: GasType) => {
@@ -105,7 +135,7 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     const created = addCylinder({
       qr_code: customQr || undefined,
-      raw_qr_value: customQr ? customQr.trim() : undefined,
+      raw_qr_value: rawScannedQr || (customQr ? customQr.trim() : undefined),
       last_scan_format: prefillFormat,
       gas_type: gasType,
       water_volume_liters: volumeL,
@@ -118,6 +148,7 @@ export const AdminPage: React.FC = () => {
     });
     setSelectedQrs((prev) => [created.qr_code, ...prev]);
     setCustomQr('');
+    setRawScannedQr(undefined);
     setPrefillFormat(undefined);
     setNotes('');
     setShowAddForm(false);
@@ -336,7 +367,7 @@ export const AdminPage: React.FC = () => {
                         <label className="block text-xs font-bold text-slate-600 mb-1.5">
                           2. Tüp Litresi
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-4 gap-2">
                           {STANDARD_VOLUMES.map((v) => (
                             <button
                               key={v}
@@ -420,6 +451,7 @@ export const AdminPage: React.FC = () => {
                                 onChange={(e) => setMaxBar(Number(e.target.value))}
                                 className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-xs font-bold"
                               >
+                                <option value={150}>150</option>
                                 <option value={200}>200</option>
                                 <option value={300}>300</option>
                               </select>
