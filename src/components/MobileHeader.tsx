@@ -58,7 +58,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           )}
         </div>
 
-        <div className="w-10 h-10 flex items-center justify-end shrink-0">
+        <div className="min-w-[40px] h-10 flex items-center justify-end shrink-0">
           {onAdd ? (
             <button
               type="button"

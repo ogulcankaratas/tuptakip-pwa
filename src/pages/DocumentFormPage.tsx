@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  History,
   Phone,
   Plus,
   PlusCircle,
@@ -247,12 +248,30 @@ export const DocumentFormPage: React.FC = () => {
     return cylinders.filter((c) => c.location.toUpperCase().includes(key));
   }, [cylinders, selectedCustomer]);
 
+  const typeDocCount = useMemo(
+    () => documents.filter((d) => d.doc_type === resolvedType).length,
+    [documents, resolvedType]
+  );
+
+  const canSave = Boolean(selectedCustomer && items.length > 0);
+
   return (
     <div className="flex-1 flex flex-col bg-[#0D0E12]">
       <MobileHeader
         title={meta.formTitle}
         subtitle={`Plaka: ${operatorProfile.vehicle_plate} • V:${verilenCount} / A:${alinanCount}`}
-        backTo={`/evrak/${resolvedType}`}
+        backTo="/"
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => navigate(`/evrak/${resolvedType}`)}
+            className="inline-flex items-center gap-1 px-2.5 h-9 rounded-full bg-white/10 hover:bg-white/18 text-white text-[11px] font-extrabold active:scale-95 transition"
+            title="Kayıtlı Evraklar"
+          >
+            <History className="w-3.5 h-3.5 text-[#60A5FA]" />
+            <span>{typeDocCount}</span>
+          </button>
+        }
       />
 
       <div className="no-print flex-1 px-2.5 pt-1 pb-8 space-y-2.5">
@@ -341,9 +360,13 @@ export const DocumentFormPage: React.FC = () => {
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="py-2.5 px-1 rounded-2xl bg-[#0D0E12] hover:bg-slate-800 text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition disabled:opacity-60"
+              className={`py-2.5 px-1 rounded-2xl text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition disabled:opacity-60 ${
+                canSave
+                  ? 'bg-[#16A34A] hover:bg-emerald-700 shadow-md shadow-emerald-600/30'
+                  : 'bg-[#0D0E12] hover:bg-slate-800'
+              }`}
             >
-              <Save className="w-5 h-5 text-[#4ADE80]" />
+              <Save className={`w-5 h-5 ${canSave ? 'text-white' : 'text-[#4ADE80]'}`} />
               <span className="text-[10px] font-extrabold tracking-wide">
                 {saving ? '...' : 'KAYDET'}
               </span>
@@ -406,14 +429,33 @@ export const DocumentFormPage: React.FC = () => {
         {/* 3. Kalem Listesi Bento Alanı */}
         <section className="rounded-[28px] bg-[#EEF0FA] p-3.5 space-y-2.5">
           {visibleItems.length === 0 ? (
-            <div className="rounded-[22px] bg-white py-9 px-4 text-center space-y-2">
-              <p className="text-xs font-extrabold text-[#0D0E12]">
-                {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde henüz tüp yok
-              </p>
-              <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                Yukarıdaki <strong>BARKOD</strong> butonuyla QR / Data Matrix / barkod okutun veya{' '}
-                <strong>EKLE</strong> ile stoktan seçin.
-              </p>
+            <div className="rounded-[22px] bg-white py-7 px-4 text-center space-y-3">
+              <div className="space-y-1">
+                <p className="text-xs font-extrabold text-[#0D0E12]">
+                  {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde henüz tüp yok
+                </p>
+                <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                  Hemen barkod/QR okutarak veya stok listesinden seçerek tüp ekleyin.
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowScanner(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold shadow-md shadow-[#1A3BF5]/25 active:scale-95 transition"
+                >
+                  <Barcode className="w-4 h-4" />
+                  Barkod Okut
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCylinderPicker(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EEF0FA] text-[#0D0E12] text-xs font-extrabold active:scale-95 transition"
+                >
+                  <PlusCircle className="w-4 h-4 text-[#1A3BF5]" />
+                  Listeden Seç
+                </button>
+              </div>
             </div>
           ) : (
             visibleItems.map((item) => {

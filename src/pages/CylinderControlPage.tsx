@@ -317,7 +317,7 @@ export const CylinderControlPage: React.FC = () => {
         backTo="/depo"
       />
 
-      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* Konum & Hızlı Dönüş Şeridi */}
         <div className="flex items-center justify-between gap-2 px-1">
           <Link

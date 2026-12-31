@@ -165,7 +165,7 @@ export const DepotTransferPage: React.FC = () => {
         }
       />
 
-      <div className="no-print flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="no-print flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* 1. Elektrik Kobalt Rota Kartı (Kaynak ⇄ Hedef) */}
         <section className="rounded-[28px] bg-[#1A3BF5] text-white p-4 space-y-3 shadow-[0_12px_30px_rgba(26,59,245,0.3)]">
           <div className="flex items-center justify-between text-[11px] font-bold text-blue-100">

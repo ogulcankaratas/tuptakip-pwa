@@ -238,7 +238,7 @@ export const AdminPage: React.FC = () => {
         addLabel="Yeni Tüp Kartı Ekle"
       />
 
-      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* 3 Sekmeli Editorial Segmented Switcher + Sıfırla */}
         <div className="no-print flex items-center gap-2">
           <div className="flex-1 grid grid-cols-3 p-1 rounded-full bg-white/[0.08]">

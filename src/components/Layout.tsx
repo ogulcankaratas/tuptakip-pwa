@@ -1,19 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import {
-  AlertTriangle,
-  Cloud,
-  CloudOff,
-  FileText,
-  Flame,
-  LayoutGrid,
-  Monitor,
-  QrCode,
-  RefreshCw,
-  Settings,
-  Warehouse,
-  X
-} from 'lucide-react';
+import { AlertTriangle, Cloud, CloudOff, Monitor, RefreshCw, Settings, X } from 'lucide-react';
 import { useCylinders } from '../store/CylinderContext';
 import { computeLiveTelemetry } from '../lib/physics';
 import { useLiveNow } from '../hooks/useLiveNow';
@@ -45,98 +32,11 @@ const TopAlertPill: React.FC = React.memo(() => {
   return (
     <Link
       to="/depo"
-      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[10.5px] font-extrabold leading-none shadow-2xs"
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[10.5px] font-extrabold leading-none"
     >
       <AlertTriangle className="w-3 h-3" />
-      <span>{alertCount} Uyarı</span>
+      <span>{alertCount}</span>
     </Link>
-  );
-});
-
-const BottomDock: React.FC = React.memo(() => {
-  const location = useLocation();
-  const { cylinders } = useCylinders();
-  const emptyCount = useMemo(
-    () => cylinders.filter((c) => c.status === 'Boş').length,
-    [cylinders]
-  );
-
-  // Odaklanmış yeni evrak oluşturma ekranında alt dock'u gizle ki form alanı ferah kalsın
-  if (location.pathname.endsWith('/yeni')) {
-    return null;
-  }
-
-  const p = location.pathname;
-  const isHome = p === '/';
-  const isDepot = p === '/depo' || p.startsWith('/t/');
-  const isScan = p === '/scan';
-  const isDocs = p.startsWith('/evrak');
-  const isRefill = p === '/dolum' || p === '/transfer';
-
-  const items = [
-    { to: '/', label: 'Ana', active: isHome, icon: LayoutGrid },
-    { to: '/depo', label: 'Depo', active: isDepot, icon: Warehouse },
-    { to: '/scan', label: 'QR', active: isScan, icon: QrCode, isPrimary: true },
-    { to: '/evrak/teslim', label: 'Evrak', active: isDocs, icon: FileText },
-    {
-      to: '/dolum',
-      label: 'Dolum',
-      active: isRefill,
-      icon: Flame,
-      badge: emptyCount > 0 ? emptyCount : undefined
-    }
-  ];
-
-  return (
-    <nav
-      aria-label="Ana Alt Menü"
-      className="no-print fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-lg px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none"
-    >
-      <div className="pointer-events-auto bg-[#0D0E12]/95 backdrop-blur-md border border-white/12 rounded-[28px] px-2 py-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.45)] flex items-center justify-between gap-1">
-        {items.map((item) => {
-          const Icon = item.icon;
-          if (item.isPrimary) {
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-label="QR / Barkod Tara"
-                className={`relative flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full font-extrabold text-xs transition-all active:scale-95 ${
-                  item.active
-                    ? 'bg-white text-[#1A3BF5] shadow-md'
-                    : 'bg-[#1A3BF5] text-white shadow-[0_6px_18px_rgba(26,59,245,0.45)] hover:bg-[#2345FA]'
-                }`}
-              >
-                <Icon className="w-4 h-4 stroke-[2.4]" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          }
-
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`relative flex-1 flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-full text-[11.5px] font-bold transition-all active:scale-95 ${
-                item.active
-                  ? 'bg-white text-[#0D0E12] shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Icon className={`w-4 h-4 shrink-0 ${item.active ? 'stroke-[2.4]' : 'stroke-[2]'}`} />
-              <span className={item.active ? 'inline' : 'hidden xs:inline sm:inline'}>
-                {item.label}
-              </span>
-              {item.badge !== undefined && !item.active && (
-                <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#1A3BF5] text-white text-[9.5px] font-extrabold grid place-items-center">
-                  {item.badge}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
   );
 });
 
@@ -190,9 +90,9 @@ export const Layout: React.FC = () => {
 
   return (
     <div className="min-h-dvh bg-[#07080B] flex justify-center">
-      {/* Editorial Obsidian Telefon Kabuğu */}
+      {/* Editorial Obsidian Telefon Çerçevesi */}
       <div className="w-full max-w-lg min-h-dvh bg-[#0D0E12] text-[#0D0E12] flex flex-col relative shadow-2xl">
-        {/* Üst Obsidyen Durum & Bulut Şeridi */}
+        {/* İnce Üst Obsidyen Bulut & Sürüm Şeridi */}
         <div className="no-print sticky top-0 z-40 h-[34px] bg-[#0D0E12]/95 backdrop-blur-md text-white px-3.5 flex items-center justify-between text-[11px] font-semibold tracking-tight select-none border-b border-white/[0.06]">
           <button
             type="button"
@@ -217,13 +117,16 @@ export const Layout: React.FC = () => {
           </button>
 
           {!isHome ? (
-            <Link to="/" className="font-extrabold text-[11.5px] tracking-tight text-white/90 flex items-center gap-1">
+            <Link
+              to="/"
+              className="font-extrabold text-[11.5px] tracking-tight text-white/95 flex items-center gap-1"
+            >
               <Cloud className="w-3 h-3 text-[#4F6BFF]" />
-              <span>TüpTakip</span>
+              <span>TüpTakip Mobil</span>
             </Link>
           ) : (
-            <span className="text-[10.5px] text-slate-400 font-semibold tracking-wide">
-              v2.0 • Saha &amp; Filo
+            <span className="text-[11px] font-extrabold text-white/90 tracking-tight">
+              TüpTakip v26.12
             </span>
           )}
 
@@ -258,9 +161,6 @@ export const Layout: React.FC = () => {
           <Outlet />
         </main>
 
-        {/* Yüzen Obsidyen Alt Menü */}
-        <BottomDock />
-
         {/* Bildirimler */}
         {toasts.length > 0 && (
           <div className="no-print fixed top-11 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[calc(100vw-1.5rem)] max-w-md pointer-events-none">
@@ -286,7 +186,9 @@ export const Layout: React.FC = () => {
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold leading-snug">{t.title}</p>
                       {t.description && (
-                        <p className="text-[11px] opacity-85 mt-0.5 leading-snug">{t.description}</p>
+                        <p className="text-[11px] opacity-85 mt-0.5 leading-snug">
+                          {t.description}
+                        </p>
                       )}
                     </div>
                   </div>

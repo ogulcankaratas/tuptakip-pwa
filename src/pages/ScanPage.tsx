@@ -332,7 +332,7 @@ export const ScanPage: React.FC = () => {
         backTo="/"
       />
 
-      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* Kamera Bento Kartı */}
         <section className="rounded-[28px] bg-white p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">

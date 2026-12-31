@@ -111,7 +111,7 @@ export const CylinderRefillPage: React.FC = () => {
         backTo="/"
       />
 
-      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* 1. Kobalt Özet Hero + 4'lü Aksiyon Deck */}
         <section className="no-print rounded-[28px] bg-[#1A3BF5] text-white p-4 space-y-4 shadow-[0_12px_30px_rgba(26,59,245,0.28)]">
           <div className="flex items-center justify-between gap-2">

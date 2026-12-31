@@ -82,14 +82,14 @@ export const DocumentListPage: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col bg-[#0D0E12]">
       <MobileHeader
-        title={meta.listTitle}
+        title={`${meta.listTitle} (Kayıtlar)`}
         subtitle={`${filteredDocs.length} kayıt • V:${totals.verilen} / A:${totals.alinan}`}
-        backTo="/"
+        backTo={`/evrak/${resolvedType}/yeni`}
         onAdd={() => navigate(`/evrak/${resolvedType}/yeni`)}
         addLabel={`Yeni ${meta.formTitle}`}
       />
 
-      <div className="no-print flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="no-print flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* Yatay Evrak Türü Geçiş Şeridi */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5 py-0.5">
           {DOC_TYPE_TABS.map((tab) => {

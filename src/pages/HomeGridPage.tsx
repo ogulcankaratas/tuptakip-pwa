@@ -3,23 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertOctagon,
   AlertTriangle,
-  ArrowRight,
-  ArrowRightLeft,
-  ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Cloud,
   CloudUpload,
-  FileCheck2,
-  FileInput,
-  FileSpreadsheet,
   FileText,
-  Flame,
-  PlusCircle,
-  QrCode,
   RefreshCw,
   RotateCcw,
   ShoppingCart,
-  Truck,
   UserCog,
   Warehouse,
   Wifi,
@@ -32,11 +24,51 @@ import { computeLiveTelemetry, formatTimestampTR } from '../lib/physics';
 import { useLiveNow } from '../hooks/useLiveNow';
 import { DEPOT_AND_VEHICLE_LOCATIONS } from '../types/field';
 
-function getInitials(name: string): string {
-  const parts = (name || 'TT').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TT';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+/** Modernleştirilmiş tek tüp ikonu (Tüp Kartı Oluşturma & Tüp Detayı) */
+const CylinderSvgIcon: React.FC<{ withPlus?: boolean }> = ({ withPlus }) => (
+  <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none" aria-hidden="true">
+    <rect x="20" y="6" width="8" height="4" rx="1.5" fill="#E2E8F0" />
+    <rect x="22" y="10" width="4" height="3" fill="#CBD5E1" />
+    <rect x="16" y="13" width="16" height="28" rx="6" fill="#EF4444" />
+    <rect x="16" y="21" width="16" height="3.2" fill="#FFFFFF" />
+    <rect x="16" y="30" width="16" height="3.2" fill="#FFFFFF" />
+    <rect x="17" y="39" width="14" height="3" rx="1.2" fill="#B91C1C" />
+    {withPlus && (
+      <g>
+        <circle cx="35.5" cy="17.5" r="7.5" fill="#16A34A" />
+        <path
+          d="M35.5 13.8V21.2M31.8 17.5H39.2"
+          stroke="#FFFFFF"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+      </g>
+    )}
+  </svg>
+);
+
+/** Modernleştirilmiş ikili tüp ikonu (Tüp Dolum) */
+const TwinCylindersSvgIcon: React.FC = () => (
+  <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none" aria-hidden="true">
+    <rect x="14" y="10" width="6" height="3" rx="1" fill="#E2E8F0" />
+    <rect x="11" y="13" width="12" height="25" rx="4.5" fill="#F59E0B" />
+    <rect x="11" y="13" width="12" height="6" rx="3" fill="#EA580C" />
+
+    <rect x="28" y="10" width="6" height="3" rx="1" fill="#E2E8F0" />
+    <rect x="25" y="13" width="12" height="25" rx="4.5" fill="#F59E0B" />
+    <rect x="25" y="13" width="12" height="6" rx="3" fill="#EA580C" />
+  </svg>
+);
+
+interface GridTile {
+  id: string;
+  label: string;
+  iconBg: string;
+  cardHighlight?: boolean;
+  badge?: string | number;
+  badgeTone?: 'red' | 'cobalt' | 'dark' | 'amber';
+  icon: React.ReactNode;
+  onClick: () => void;
 }
 
 export const HomeGridPage: React.FC = () => {
@@ -75,29 +107,10 @@ export const HomeGridPage: React.FC = () => {
       if (c.has_anomaly) anomaly++;
       if (computeLiveTelemetry(c, nowMs).isCritical) critical++;
     }
-    const total = cylinders.length;
-    const readyCount = active + full;
-    const capacityPct = total > 0 ? Math.round((readyCount / total) * 100) : 0;
     const teslimCount = documents.filter((d) => d.doc_type === 'teslim').length;
     const satisCount = documents.filter((d) => d.doc_type === 'satis').length;
-    const cariSevkCount = documents.filter((d) => d.doc_type === 'cari-sevk').length;
-    const alimCount = documents.filter((d) => d.doc_type === 'alim').length;
-    const muhtelifCount = documents.filter((d) => d.doc_type === 'muhtelif').length;
-    return {
-      total,
-      readyCount,
-      capacityPct,
-      critical,
-      anomaly,
-      empty,
-      active,
-      full,
-      teslimCount,
-      satisCount,
-      cariSevkCount,
-      alimCount,
-      muhtelifCount
-    };
+    const readyPct = cylinders.length > 0 ? Math.round(((active + full) / cylinders.length) * 100) : 0;
+    return { critical, anomaly, empty, active, full, readyPct, teslimCount, satisCount };
   }, [cylinders, documents, nowMs]);
 
   const handleRefreshAll = async () => {
@@ -117,6 +130,123 @@ export const HomeGridPage: React.FC = () => {
     }
   };
 
+  /**
+   * Fotoğraftaki (SignMobile) birebir 3x4 sıra ve tek dokunuşla doğrudan işlem akışı:
+   * - Teslim Fişi / İrsaliyeler doğrudan fiş oluşturma & barkod okutma ekranına açılır
+   *   (geçmiş kayıtlar sağ üstteki Kayıtlar butonundadır).
+   */
+  const tiles: GridTile[] = [
+    // Satır 1
+    {
+      id: 'muhtelif',
+      label: 'Muhtelif Sevk',
+      iconBg: 'bg-[#FACC15] shadow-[0_6px_14px_rgba(250,204,21,0.32)]',
+      icon: <ShoppingCart className="w-7 h-7 text-[#0F766E] stroke-[2.3]" />,
+      onClick: () => navigate('/evrak/muhtelif/yeni')
+    },
+    {
+      id: 'transfer',
+      label: 'Depo Transferi',
+      iconBg: 'bg-[#7AD0DA] shadow-[0_6px_14px_rgba(122,208,218,0.35)]',
+      icon: (
+        <div className="flex items-center -space-x-1">
+          <ArrowUp className="w-6 h-6 text-[#DC2626] stroke-[3]" />
+          <ArrowDown className="w-6 h-6 text-white stroke-[3] translate-y-1" />
+        </div>
+      ),
+      onClick: () => navigate('/transfer')
+    },
+    {
+      id: 'guncelle',
+      label: 'Bilgileri Güncelle',
+      iconBg: 'bg-[#0D9488] shadow-[0_6px_14px_rgba(13,148,136,0.32)]',
+      icon: (
+        <RefreshCw
+          className={`w-7 h-7 text-white stroke-[2.6] ${fieldSyncing ? 'animate-spin' : ''}`}
+        />
+      ),
+      onClick: () => void handleRefreshAll()
+    },
+
+    // Satır 2
+    {
+      id: 'cari-sevk',
+      label: 'Cari Sevk İrsaliyesi',
+      iconBg: 'bg-[#EAB308] shadow-[0_6px_14px_rgba(234,179,8,0.32)]',
+      icon: <Warehouse className="w-7 h-7 text-[#DC2626] stroke-[2.2]" />,
+      onClick: () => navigate('/evrak/cari-sevk/yeni')
+    },
+    {
+      id: 'tup-olustur',
+      label: 'Tüp Kartı Oluşturma',
+      iconBg: 'bg-[#1A3BF5] shadow-[0_6px_14px_rgba(26,59,245,0.32)]',
+      icon: <CylinderSvgIcon withPlus />,
+      onClick: () => navigate('/admin?tab=inventory')
+    },
+    {
+      id: 'depo-durumu',
+      label: 'Depo Durumu',
+      iconBg: 'bg-[#EAB308] shadow-[0_6px_14px_rgba(234,179,8,0.32)]',
+      badge: stats.critical + stats.anomaly > 0 ? stats.critical + stats.anomaly : cylinders.length,
+      badgeTone: stats.critical + stats.anomaly > 0 ? 'red' : 'cobalt',
+      icon: <Warehouse className="w-7 h-7 text-[#B91C1C] stroke-[2.2]" />,
+      onClick: () => navigate('/depo')
+    },
+
+    // Satır 3
+    {
+      id: 'teslim-fisi',
+      label: 'Teslim Fişi',
+      iconBg: 'bg-[#E83812] shadow-[0_6px_14px_rgba(232,56,18,0.34)]',
+      cardHighlight: true,
+      badge: stats.teslimCount > 0 ? stats.teslimCount : undefined,
+      badgeTone: 'dark',
+      icon: <FileText className="w-7 h-7 text-white stroke-[2.2]" />,
+      onClick: () => navigate('/evrak/teslim/yeni')
+    },
+    {
+      id: 'tup-detayi',
+      label: 'Tüp Detayı',
+      iconBg: 'bg-[#1A3BF5] shadow-[0_6px_14px_rgba(26,59,245,0.32)]',
+      icon: <CylinderSvgIcon />,
+      onClick: () => navigate('/scan')
+    },
+    {
+      id: 'alim-irsaliyesi',
+      label: 'Alım İrsaliyesi',
+      iconBg: 'bg-[#22C55E] shadow-[0_6px_14px_rgba(34,197,94,0.32)]',
+      icon: <FileText className="w-7 h-7 text-white stroke-[2.2]" />,
+      onClick: () => navigate('/evrak/alim/yeni')
+    },
+
+    // Satır 4
+    {
+      id: 'tup-dolum',
+      label: 'Tüp Dolum',
+      iconBg: 'bg-[#38BDF8] shadow-[0_6px_14px_rgba(56,189,248,0.32)]',
+      badge: stats.empty > 0 ? stats.empty : undefined,
+      badgeTone: 'amber',
+      icon: <TwinCylindersSvgIcon />,
+      onClick: () => navigate('/dolum')
+    },
+    {
+      id: 'verileri-gonder',
+      label: 'Verileri Gönder',
+      iconBg: 'bg-[#1A3BF5] shadow-[0_6px_14px_rgba(26,59,245,0.32)]',
+      icon: <CloudUpload className="w-7 h-7 text-white stroke-[2.2]" />,
+      onClick: () => setShowCloudModal(true)
+    },
+    {
+      id: 'satis-irsaliyesi',
+      label: 'Satış İrsaliyesi',
+      iconBg: 'bg-[#E83812] shadow-[0_6px_14px_rgba(232,56,18,0.34)]',
+      badge: stats.satisCount > 0 ? stats.satisCount : undefined,
+      badgeTone: 'dark',
+      icon: <FileText className="w-7 h-7 text-white stroke-[2.2]" />,
+      onClick: () => navigate('/evrak/satis/yeni')
+    }
+  ];
+
   const openProfileEditor = () => {
     setDraftName(operatorProfile.name);
     setDraftBranch(operatorProfile.branch);
@@ -125,495 +255,125 @@ export const HomeGridPage: React.FC = () => {
     setShowProfileModal(true);
   };
 
-  const firstName = operatorProfile.name.trim().split(/\s+/)[0] || 'Operatör';
-
   return (
-    <div className="flex-1 flex flex-col bg-[#0D0E12] px-2.5 pt-2 pb-28 space-y-2.5">
-      {/* 1. Editorial Karşılama Başlığı (Obsidyen Kabuk) */}
-      <header className="px-2 pt-1 pb-1.5 flex items-center justify-between gap-3">
+    <div className="flex-1 min-h-[calc(100dvh-34px)] flex flex-col bg-[#0D0E12] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] gap-2">
+      {/* Kompakt Kobalt Özet / Başlık Kapsülü */}
+      <header className="rounded-[24px] bg-[#1A3BF5] text-white px-4 py-3 flex items-center justify-between gap-2 shadow-[0_10px_24px_rgba(26,59,245,0.28)]">
+        <div className="min-w-0">
+          <h1 className="text-[17px] font-black tracking-tight leading-none truncate">
+            TüpTakip Mobil
+          </h1>
+          <p className="text-[11px] font-semibold text-blue-100 mt-1 truncate">
+            {stats.active} aktif • {stats.full} dolu • {stats.empty} boş
+          </p>
+        </div>
+
         <button
           type="button"
-          onClick={openProfileEditor}
-          className="text-left min-w-0 group active:opacity-80 transition"
+          onClick={() => navigate('/depo')}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold tabular-nums transition"
         >
-          <p className="text-[11px] font-semibold text-slate-400 tracking-wide flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-            <span>{operatorProfile.branch}</span>
-            <span className="opacity-40">•</span>
-            <span className="font-mono text-slate-300">{operatorProfile.vehicle_plate}</span>
-          </p>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-white leading-tight mt-0.5 truncate">
-            Merhaba, {firstName}
-          </h1>
+          <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
+          <span>%{stats.readyPct} Hazır</span>
         </button>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleRefreshAll()}
-            title="Bilgileri Güncelle"
-            aria-label="Bilgileri Güncelle"
-            className="w-10 h-10 rounded-full bg-white/[0.09] hover:bg-white/[0.15] text-white grid place-items-center active:scale-95 transition"
-          >
-            <RefreshCw className={`w-4 h-4 ${fieldSyncing ? 'animate-spin text-[#60A5FA]' : ''}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={openProfileEditor}
-            title="Operatör ve Araç Profili"
-            aria-label="Operatör ve Araç Profili"
-            className="w-10 h-10 rounded-full bg-[#1A3BF5] text-white font-extrabold text-xs tracking-wide grid place-items-center shadow-[0_6px_18px_rgba(26,59,245,0.45)] active:scale-95 transition"
-          >
-            {getInitials(operatorProfile.name)}
-          </button>
-        </div>
       </header>
 
-      {/* Canlı Kritik / Sızıntı Uyarı Şeridi (Yalnızca uyarı varsa görünür) */}
+      {/* Canlı Kritik / Sızıntı Uyarısı (Yalnızca alarm varsa tek ince şerit) */}
       {(stats.critical > 0 || stats.anomaly > 0) && (
         <button
           type="button"
           onClick={() => navigate('/depo')}
-          className="w-full rounded-[22px] bg-[#FEE2E2] text-[#991B1B] px-4 py-3 flex items-center justify-between gap-2.5 text-left active:scale-[0.99] transition shadow-sm"
+          className="w-full rounded-[18px] bg-[#FEE2E2] text-[#991B1B] px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-extrabold active:scale-[0.99] transition"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#EF4444] text-white grid place-items-center shrink-0">
-              {stats.anomaly > 0 ? (
-                <AlertOctagon className="w-4 h-4" />
-              ) : (
-                <AlertTriangle className="w-4 h-4" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#DC2626]">
-                Acil Saha Uyarısı
-              </div>
-              <div className="text-xs font-extrabold truncate">
-                {stats.critical > 0 && `${stats.critical} kritik tüp (<30 dk)`}
-                {stats.critical > 0 && stats.anomaly > 0 && ' • '}
-                {stats.anomaly > 0 && `${stats.anomaly} sızıntı alarmı`}
-              </div>
-            </div>
-          </div>
-          <span className="w-8 h-8 rounded-full bg-[#0D0E12] text-white grid place-items-center shrink-0">
-            <ArrowRight className="w-4 h-4" />
+          <span className="flex items-center gap-1.5 truncate">
+            {stats.anomaly > 0 ? (
+              <AlertOctagon className="w-4 h-4 shrink-0 text-red-600" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+            )}
+            <span className="truncate">
+              {stats.critical > 0 && `${stats.critical} kritik (<30 dk)`}
+              {stats.critical > 0 && stats.anomaly > 0 && ' • '}
+              {stats.anomaly > 0 && `${stats.anomaly} sızıntı`}
+            </span>
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] shrink-0">
+            Gör ›
           </span>
         </button>
       )}
 
-      {/* 2. Elektrik Kobalt Hero Filo & Doluluk Kartı */}
-      <section className="rounded-[28px] bg-[#1A3BF5] text-white p-5 relative overflow-hidden shadow-[0_14px_34px_rgba(26,59,245,0.28)]">
-        <div className="pointer-events-none absolute -top-12 -right-10 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-14 -left-8 w-36 h-36 rounded-full bg-[#60A5FA]/20 blur-2xl" />
+      {/* ANA 3×4 TEK EKRAN BENTO MENÜ (Fotoğraftaki birebir düzen + Seçenek 4 Bento şıklığı) */}
+      <section className="flex-1 rounded-[28px] bg-[#EEF0FA] p-2.5 flex flex-col justify-center">
+        <div className="grid grid-cols-3 gap-2 flex-1 content-evenly">
+          {tiles.map((tile) => {
+            const badgeColor =
+              tile.badgeTone === 'red'
+                ? 'bg-red-600 text-white'
+                : tile.badgeTone === 'cobalt'
+                ? 'bg-[#1A3BF5] text-white'
+                : tile.badgeTone === 'amber'
+                ? 'bg-amber-500 text-white'
+                : 'bg-[#0D0E12] text-white';
 
-        <div className="relative space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80]" />
-              Filo Hazırlık Oranı
-            </span>
-            <span className="text-[11px] font-semibold text-blue-100/90 tabular-nums">
-              {stats.readyCount}/{stats.total} hazır tüp
-            </span>
-          </div>
-
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <div className="text-[44px] font-black tracking-tighter leading-none tabular-nums">
-                %{stats.capacityPct}
-              </div>
-              <p className="text-xs font-medium text-blue-100 mt-1.5">
-                {stats.active} aktif kullanımda · {stats.full} depoda dolu · {stats.empty} boş
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/scan')}
-              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white text-[#0D0E12] text-xs font-extrabold shadow-lg active:scale-95 transition"
-            >
-              <QrCode className="w-4 h-4 text-[#1A3BF5]" />
-              QR Tara
-            </button>
-          </div>
-
-          {/* Doluluk Çubuğu */}
-          <div className="space-y-1.5">
-            <div className="h-2 w-full rounded-full bg-white/20 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-white transition-[width] duration-500"
-                style={{ width: `${Math.max(4, stats.capacityPct)}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-[11px] font-semibold text-blue-100/90">
-              <span>{operatorProfile.default_depot}</span>
+            return (
               <button
+                key={tile.id}
                 type="button"
-                onClick={() => navigate('/depo')}
-                className="inline-flex items-center gap-1 text-white font-extrabold hover:underline"
+                onClick={tile.onClick}
+                className={`group rounded-[22px] bg-white px-1.5 py-2.5 sm:py-3 flex flex-col items-center justify-center text-center shadow-[0_2px_8px_rgba(13,14,18,0.05)] hover:shadow-md active:scale-[0.95] transition-all focus:outline-none ${
+                  tile.cardHighlight ? 'ring-2 ring-[#1A3BF5]/20' : ''
+                }`}
               >
-                Depo Durumunu Aç
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <div className="relative">
+                  <div
+                    className={`w-[58px] h-[58px] sm:w-[64px] sm:h-[64px] rounded-full grid place-items-center transition-transform group-hover:scale-105 ${tile.iconBg}`}
+                  >
+                    {tile.icon}
+                  </div>
+                  {tile.badge !== undefined && (
+                    <span
+                      className={`absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1.5 rounded-full text-[10px] font-extrabold grid place-items-center shadow ring-2 ring-white tabular-nums ${badgeColor}`}
+                    >
+                      {tile.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="mt-2 text-[11.5px] sm:text-[12px] font-extrabold text-[#0D0E12] leading-[1.18] line-clamp-2">
+                  {tile.label}
+                </span>
               </button>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* 3. Soft Lila (Periwinkle) Bento — Hızlı Saha Operasyonları (4 Ana Modül) */}
-      <section className="rounded-[28px] bg-[#EEF0FA] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <div>
-            <h2 className="text-[15px] font-extrabold tracking-tight text-[#0D0E12]">
-              Saha Operasyonları
-            </h2>
-            <p className="text-[11px] font-medium text-slate-500">
-              Günlük teslim, transfer, dolum ve barkod okuma
-            </p>
-          </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-extrabold">
-            {stats.active} Aktif
+      {/* Alt Operatör ve Marka Kapsülü (Fotoğraftaki Signera | COŞKUN ÇİL - KARTAL şeridi) */}
+      <footer className="rounded-[22px] bg-white px-4 py-2.5 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 select-none shrink-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#1A3BF5]" />
+          <span className="text-[17px] font-black tracking-tight text-slate-400">
+            Tüp<span className="text-[#0D0E12]">Takip</span>
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {/* Modül 1: Teslim Fişi */}
-          <button
-            type="button"
-            onClick={() => navigate('/evrak/teslim')}
-            className="text-left rounded-[22px] bg-white p-3.5 shadow-[0_2px_10px_rgba(13,14,18,0.04)] hover:shadow-md active:scale-[0.98] transition flex flex-col justify-between min-h-[112px]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-2xl bg-[#1A3BF5]/10 text-[#1A3BF5] grid place-items-center">
-                <FileCheck2 className="w-5 h-5" />
-              </div>
-              {stats.teslimCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-[#0D0E12] text-white text-[10.5px] font-extrabold tabular-nums">
-                  {stats.teslimCount}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div className="mt-3">
-              <div className="text-[13.5px] font-extrabold text-[#0D0E12] leading-tight">
-                Teslim Fişi
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                Verilen / Alınan fişler
-              </div>
-            </div>
-          </button>
-
-          {/* Modül 2: Depo Transferi */}
-          <button
-            type="button"
-            onClick={() => navigate('/transfer')}
-            className="text-left rounded-[22px] bg-white p-3.5 shadow-[0_2px_10px_rgba(13,14,18,0.04)] hover:shadow-md active:scale-[0.98] transition flex flex-col justify-between min-h-[112px]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-2xl bg-[#EEF0FA] text-[#0D0E12] grid place-items-center">
-                <ArrowRightLeft className="w-5 h-5" />
-              </div>
-              {transfers.length > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-[#EEF0FA] text-[#1A3BF5] text-[10.5px] font-extrabold tabular-nums">
-                  {transfers.length}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div className="mt-3">
-              <div className="text-[13.5px] font-extrabold text-[#0D0E12] leading-tight">
-                Depo Transferi
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                {operatorProfile.vehicle_plate} → Depo
-              </div>
-            </div>
-          </button>
-
-          {/* Modül 3: Tüp Dolum */}
-          <button
-            type="button"
-            onClick={() => navigate('/dolum')}
-            className="text-left rounded-[22px] bg-white p-3.5 shadow-[0_2px_10px_rgba(13,14,18,0.04)] hover:shadow-md active:scale-[0.98] transition flex flex-col justify-between min-h-[112px]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 grid place-items-center">
-                <Flame className="w-5 h-5" />
-              </div>
-              {stats.empty > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10.5px] font-extrabold tabular-nums">
-                  {stats.empty} Boş
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div className="mt-3">
-              <div className="text-[13.5px] font-extrabold text-[#0D0E12] leading-tight">
-                Tüp Dolum
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                Seri okut &amp; dolum al
-              </div>
-            </div>
-          </button>
-
-          {/* Modül 4: Tüp Detayı */}
-          <button
-            type="button"
-            onClick={() => navigate('/scan')}
-            className="text-left rounded-[22px] bg-white p-3.5 shadow-[0_2px_10px_rgba(13,14,18,0.04)] hover:shadow-md active:scale-[0.98] transition flex flex-col justify-between min-h-[112px]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-2xl bg-[#0D0E12] text-white grid place-items-center">
-                <QrCode className="w-5 h-5" />
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-[#1A3BF5]" />
-            </div>
-            <div className="mt-3">
-              <div className="text-[13.5px] font-extrabold text-[#0D0E12] leading-tight">
-                Tüp Detayı
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                Basınç, kantar &amp; QR
-              </div>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 4. Beyaz Bento — İrsaliye & Sevk İşlemleri (4 Evrak Modülü) */}
-      <section className="rounded-[28px] bg-white p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2 px-0.5">
-          <div>
-            <h2 className="text-[15px] font-extrabold tracking-tight text-[#0D0E12]">
-              İrsaliye &amp; Sevk Yönetimi
-            </h2>
-            <div className="flex flex-wrap gap-1.5 mt-1">
-              {['#sevk', '#satış', '#alım', '#muhtelif'].map((tag) => (
-                <span
-                  key={tag}
-                  className="text-[10.5px] font-bold text-[#1A3BF5] bg-[#EEF0FA] px-2 py-0.5 rounded-full"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
+        <button
+          type="button"
+          onClick={openProfileEditor}
+          title="Operatör ve Araç Plakasını Düzenle"
+          className="text-right min-w-0 group active:opacity-75 transition"
+        >
+          <div className="text-[12px] font-extrabold tracking-tight text-[#0D0E12] flex items-center justify-end gap-1 truncate">
+            <span className="truncate">
+              {operatorProfile.name} - {operatorProfile.branch}
+            </span>
+            <UserCog className="w-3.5 h-3.5 text-[#1A3BF5] shrink-0" />
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10.5px] font-extrabold tabular-nums">
-            {documents.length} Evrak
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {/* Modül 5: Cari Sevk İrsaliyesi */}
-          <button
-            type="button"
-            onClick={() => navigate('/evrak/cari-sevk')}
-            className="text-left rounded-[20px] bg-[#EEF0FA]/75 hover:bg-[#EEF0FA] p-3.5 active:scale-[0.98] transition flex flex-col justify-between gap-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <Truck className="w-5 h-5 text-[#1A3BF5]" />
-              {stats.cariSevkCount > 0 ? (
-                <span className="text-[10.5px] font-extrabold text-[#1A3BF5] bg-white px-2 py-0.5 rounded-full tabular-nums">
-                  {stats.cariSevkCount}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div>
-              <div className="text-[13px] font-extrabold text-[#0D0E12] leading-snug">
-                Cari Sevk İrsaliyesi
-              </div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">Müşteri sevkiyatı</div>
-            </div>
-          </button>
-
-          {/* Modül 6: Satış İrsaliyesi */}
-          <button
-            type="button"
-            onClick={() => navigate('/evrak/satis')}
-            className="text-left rounded-[20px] bg-[#EEF0FA]/75 hover:bg-[#EEF0FA] p-3.5 active:scale-[0.98] transition flex flex-col justify-between gap-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <FileSpreadsheet className="w-5 h-5 text-[#0D0E12]" />
-              {stats.satisCount > 0 ? (
-                <span className="text-[10.5px] font-extrabold text-white bg-[#0D0E12] px-2 py-0.5 rounded-full tabular-nums">
-                  {stats.satisCount}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div>
-              <div className="text-[13px] font-extrabold text-[#0D0E12] leading-snug">
-                Satış İrsaliyesi
-              </div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">Satış &amp; irsaliye</div>
-            </div>
-          </button>
-
-          {/* Modül 7: Alım İrsaliyesi */}
-          <button
-            type="button"
-            onClick={() => navigate('/evrak/alim')}
-            className="text-left rounded-[20px] bg-[#EEF0FA]/75 hover:bg-[#EEF0FA] p-3.5 active:scale-[0.98] transition flex flex-col justify-between gap-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <FileInput className="w-5 h-5 text-emerald-600" />
-              {stats.alimCount > 0 ? (
-                <span className="text-[10.5px] font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded-full tabular-nums">
-                  {stats.alimCount}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div>
-              <div className="text-[13px] font-extrabold text-[#0D0E12] leading-snug">
-                Alım İrsaliyesi
-              </div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">Tedarik &amp; mal kabul</div>
-            </div>
-          </button>
-
-          {/* Modül 8: Muhtelif Sevk */}
-          <button
-            type="button"
-            onClick={() => navigate('/evrak/muhtelif')}
-            className="text-left rounded-[20px] bg-[#EEF0FA]/75 hover:bg-[#EEF0FA] p-3.5 active:scale-[0.98] transition flex flex-col justify-between gap-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <ShoppingCart className="w-5 h-5 text-amber-600" />
-              {stats.muhtelifCount > 0 ? (
-                <span className="text-[10.5px] font-extrabold text-amber-700 bg-white px-2 py-0.5 rounded-full tabular-nums">
-                  {stats.muhtelifCount}
-                </span>
-              ) : (
-                <ArrowUpRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-            <div>
-              <div className="text-[13px] font-extrabold text-[#0D0E12] leading-snug">
-                Muhtelif Sevk
-              </div>
-              <div className="text-[10.5px] text-slate-500 mt-0.5">Çeşitli saha çıkışı</div>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 5. Beyaz Bento — Envanter, Etiket & Bulut (Kalan 4 Modül) */}
-      <section className="rounded-[28px] bg-white p-4 space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-[15px] font-extrabold tracking-tight text-[#0D0E12]">
-            Envanter &amp; Bulut
-          </h2>
-          <span className="text-[11px] font-semibold text-slate-500">
-            {customers.length} Cari · {stats.total} Tüp
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {/* Modül 9: Tüp Kartı Oluşturma */}
-          <button
-            type="button"
-            onClick={() => navigate('/admin?tab=inventory')}
-            className="text-left rounded-[20px] border border-slate-200/80 hover:border-[#1A3BF5]/40 p-3 active:scale-[0.98] transition flex items-center gap-2.5"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#1A3BF5] text-white grid place-items-center shrink-0">
-              <PlusCircle className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#0D0E12] leading-tight">
-                Tüp Kartı Oluşturma
-              </div>
-              <div className="text-[10.5px] text-slate-500 truncate mt-0.5">Yeni tüp &amp; QR</div>
-            </div>
-          </button>
-
-          {/* Modül 10: Depo Durumu */}
-          <button
-            type="button"
-            onClick={() => navigate('/depo')}
-            className="text-left rounded-[20px] border border-slate-200/80 hover:border-[#1A3BF5]/40 p-3 active:scale-[0.98] transition flex items-center gap-2.5"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#EEF0FA] text-[#1A3BF5] grid place-items-center shrink-0 relative">
-              <Warehouse className="w-4.5 h-4.5" />
-              {stats.critical + stats.anomaly > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black grid place-items-center">
-                  {stats.critical + stats.anomaly}
-                </span>
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#0D0E12] leading-tight">Depo Durumu</div>
-              <div className="text-[10.5px] text-slate-500 truncate mt-0.5">Canlı sayaçlar</div>
-            </div>
-          </button>
-
-          {/* Modül 11: Bilgileri Güncelle */}
-          <button
-            type="button"
-            onClick={() => void handleRefreshAll()}
-            className="text-left rounded-[20px] border border-slate-200/80 hover:border-[#1A3BF5]/40 p-3 active:scale-[0.98] transition flex items-center gap-2.5"
-          >
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 grid place-items-center shrink-0">
-              <RefreshCw className={`w-4.5 h-4.5 ${fieldSyncing ? 'animate-spin' : ''}`} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#0D0E12] leading-tight">
-                Bilgileri Güncelle
-              </div>
-              <div className="text-[10.5px] text-slate-500 truncate mt-0.5">Buluttan çek</div>
-            </div>
-          </button>
-
-          {/* Modül 12: Verileri Gönder */}
-          <button
-            type="button"
-            onClick={() => setShowCloudModal(true)}
-            className="text-left rounded-[20px] border border-slate-200/80 hover:border-[#1A3BF5]/40 p-3 active:scale-[0.98] transition flex items-center gap-2.5"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#0D0E12] text-white grid place-items-center shrink-0">
-              <CloudUpload className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#0D0E12] leading-tight">
-                Verileri Gönder
-              </div>
-              <div className="text-[10.5px] text-slate-500 truncate mt-0.5">Cloudflare D1</div>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 6. Aktif Saha Aracı & Operatör Kartı (Xmethod Vehicle Strip) */}
-      <button
-        type="button"
-        onClick={openProfileEditor}
-        className="w-full text-left rounded-[26px] bg-[#EEF0FA] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition"
-      >
-        <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#15803D]">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-            <span>Aktif Saha Profili</span>
-          </div>
-          <div className="text-sm font-extrabold text-[#0D0E12] mt-0.5 truncate">
-            {operatorProfile.name} — {operatorProfile.branch}
-          </div>
-          <div className="text-[11px] font-mono font-bold text-slate-500 mt-0.5">
+          <div className="text-[10.5px] font-mono font-bold text-slate-500">
             {operatorProfile.vehicle_plate} • {operatorProfile.default_depot}
           </div>
-        </div>
-        <div className="w-10 h-10 rounded-full bg-[#0D0E12] text-white grid place-items-center shrink-0">
-          <UserCog className="w-4.5 h-4.5" />
-        </div>
-      </button>
+        </button>
+      </footer>
 
       {/* Verileri Gönder / Bulut D1 Senkron Modalı */}
       {showCloudModal && (
@@ -744,7 +504,7 @@ export const HomeGridPage: React.FC = () => {
             <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-full bg-[#1A3BF5] grid place-items-center">
-                  <FileText className="w-4 h-4" />
+                  <UserCog className="w-4 h-4" />
                 </div>
                 <h2 className="font-extrabold text-sm">Saha Operatör ve Araç Bilgisi</h2>
               </div>

@@ -309,7 +309,7 @@ export const DashboardPage: React.FC = () => {
         }
       />
 
-      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+      <div className="flex-1 px-2.5 pt-1 pb-6 space-y-2.5">
         {/* İlk Kullanım İçin 3 Adımlık Hızlı Rehber (Kapatılabilir) */}
         {showGuide && (
           <section className="rounded-[26px] bg-[#1A3BF5] text-white p-4 relative">
