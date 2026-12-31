@@ -3,9 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertOctagon,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   ExternalLink,
   FileText,
+  Plus,
   Printer,
   Search,
   Trash2,
@@ -15,6 +17,14 @@ import { MobileHeader } from '../components/MobileHeader';
 import { GasBadge } from '../components/GasBadge';
 import { useField } from '../store/FieldContext';
 import { DOCUMENT_TYPE_META, FieldDocument, FieldDocumentType } from '../types/field';
+
+const DOC_TYPE_TABS: { key: FieldDocumentType; label: string }[] = [
+  { key: 'teslim', label: 'Teslim' },
+  { key: 'cari-sevk', label: 'Cari Sevk' },
+  { key: 'satis', label: 'Satış' },
+  { key: 'alim', label: 'Alım' },
+  { key: 'muhtelif', label: 'Muhtelif' }
+];
 
 function formatHourMinute(iso: string): string {
   const d = new Date(iso);
@@ -59,80 +69,149 @@ export const DocumentListPage: React.FC = () => {
     });
   }, [documents, resolvedType, query]);
 
+  const totals = useMemo(() => {
+    let verilen = 0;
+    let alinan = 0;
+    for (const d of filteredDocs) {
+      verilen += d.verilen_count;
+      alinan += d.alinan_count;
+    }
+    return { verilen, alinan };
+  }, [filteredDocs]);
+
   return (
-    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+    <div className="flex-1 flex flex-col bg-[#0D0E12]">
       <MobileHeader
         title={meta.listTitle}
+        subtitle={`${filteredDocs.length} kayıt • V:${totals.verilen} / A:${totals.alinan}`}
         backTo="/"
         onAdd={() => navigate(`/evrak/${resolvedType}/yeni`)}
         addLabel={`Yeni ${meta.formTitle}`}
       />
 
-      {/* Hızlı arama şeridi */}
-      <div className="no-print bg-white px-3 py-2 border-b border-slate-200 flex items-center gap-2">
-        <Search className="w-4 h-4 text-slate-400 shrink-0" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Evrak no veya cari adı ara..."
-          className="flex-1 text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none bg-transparent"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            className="text-slate-400 hover:text-slate-700"
-            aria-label="Temizle"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+      <div className="no-print flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+        {/* Yatay Evrak Türü Geçiş Şeridi */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5 py-0.5">
+          {DOC_TYPE_TABS.map((tab) => {
+            const active = tab.key === resolvedType;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => navigate(`/evrak/${tab.key}`, { replace: true })}
+                className={`px-3.5 py-2 rounded-full text-xs font-extrabold whitespace-nowrap transition active:scale-95 ${
+                  active
+                    ? 'bg-[#1A3BF5] text-white shadow-[0_6px_16px_rgba(26,59,245,0.4)]'
+                    : 'bg-white/[0.08] text-slate-300 hover:bg-white/[0.14]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* Turuncu Evrak Kartları (Screenshot 1 & 4 stili) */}
-      <div className="no-print flex-1 bg-white">
+        {/* Arama ve Özet Bento Kartı */}
+        <section className="rounded-[26px] bg-[#EEF0FA] p-3.5 space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Evrak no, cari kodu veya firma ara..."
+              className="w-full pl-10 pr-9 py-2.5 rounded-full bg-white border border-slate-200/80 text-xs font-semibold text-[#0D0E12] placeholder:text-slate-400 outline-none focus:border-[#1A3BF5]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label="Temizle"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-2xl bg-white px-2 py-2.5">
+              <div className="text-[10px] font-bold text-slate-500 uppercase">Evrak</div>
+              <div className="text-lg font-black text-[#0D0E12] tabular-nums">
+                {filteredDocs.length}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-white px-2 py-2.5">
+              <div className="text-[10px] font-bold text-[#1A3BF5] uppercase">Verilen</div>
+              <div className="text-lg font-black text-[#1A3BF5] tabular-nums">{totals.verilen}</div>
+            </div>
+            <div className="rounded-2xl bg-white px-2 py-2.5">
+              <div className="text-[10px] font-bold text-emerald-700 uppercase">Alınan</div>
+              <div className="text-lg font-black text-emerald-700 tabular-nums">
+                {totals.alinan}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Evrak Kartları */}
         {filteredDocs.length === 0 ? (
-          <div className="p-8 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-orange-100 text-[#F05A14] grid place-items-center mx-auto">
+          <div className="rounded-[28px] bg-white p-8 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-[#EEF0FA] text-[#1A3BF5] grid place-items-center mx-auto">
               <FileText className="w-6 h-6" />
             </div>
-            <p className="text-sm font-bold text-slate-700">Henüz {meta.shortLabel} kaydı yok</p>
-            <p className="text-xs text-slate-500">
-              Sağ üstteki <strong>+</strong> butonuna dokunarak yeni evrak oluşturabilirsiniz.
+            <p className="text-sm font-extrabold text-[#0D0E12]">
+              Henüz {meta.shortLabel} kaydı yok
+            </p>
+            <p className="text-xs text-slate-500 max-w-xs mx-auto">
+              Yeni evrak oluşturarak QR/barkod ile seri tüp teslimi veya iadesi kaydedebilirsiniz.
             </p>
             <button
               type="button"
               onClick={() => navigate(`/evrak/${resolvedType}/yeni`)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold shadow-xs"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold shadow-lg shadow-[#1A3BF5]/25 active:scale-95 transition"
             >
+              <Plus className="w-4 h-4" />
               Yeni {meta.formTitle} Oluştur
             </button>
           </div>
         ) : (
-          <div className="flex flex-col divide-y-[4px] divide-white pt-[4px]">
+          <div className="space-y-2">
             {filteredDocs.map((doc) => (
               <button
                 key={doc.id}
                 type="button"
                 onClick={() => setSelectedDoc(doc)}
-                className="w-full text-left bg-[#F05A14] hover:bg-[#E4500D] active:brightness-90 text-white px-3.5 py-3 transition"
+                className="w-full text-left rounded-[24px] bg-white hover:bg-[#FAFBFD] p-4 shadow-xs active:scale-[0.99] transition flex items-center justify-between gap-3"
               >
-                <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-orange-50">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-mono font-bold shrink-0">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#1A3BF5] text-white font-mono text-[10.5px] font-extrabold tabular-nums">
                       {formatHourMinute(doc.created_at)}
                     </span>
-                    <span className="truncate">
-                      Evrak No: <strong className="font-semibold text-white">{doc.doc_no}</strong>
+                    <span className="font-mono text-xs font-extrabold text-[#0D0E12] truncate">
+                      {doc.doc_no}
                     </span>
                   </div>
-                  <span className="text-[10.5px] font-extrabold bg-black/15 px-2 py-0.5 rounded shrink-0">
-                    V:{doc.verilen_count} / A:{doc.alinan_count}
-                  </span>
+
+                  <div className="text-[14px] font-extrabold tracking-tight text-[#0D0E12] truncate">
+                    {doc.customer_name}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] font-bold">
+                    <span className="font-mono text-slate-500">{doc.customer_code}</span>
+                    <span className="text-slate-300">•</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#EEF0FA] text-[#1A3BF5]">
+                      Verilen {doc.verilen_count}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D]">
+                      Alınan {doc.alinan_count}
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-1 text-[14px] font-bold tracking-tight text-white truncate">
-                  {doc.customer_code}-{doc.customer_name}
+
+                <div className="w-9 h-9 rounded-full bg-[#0D0E12] text-white grid place-items-center shrink-0">
+                  <ArrowRight className="w-4 h-4" />
                 </div>
               </button>
             ))}
@@ -142,17 +221,21 @@ export const DocumentListPage: React.FC = () => {
 
       {/* Seçili Evrak Detay & Yazdırma Sheet'i */}
       {selectedDoc && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="receipt-print-sheet w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
-            <div className="no-print bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between gap-2">
+        <div className="fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="receipt-print-sheet w-full max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
+            <div className="no-print bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-orange-100">{meta.formTitle}</p>
-                <h2 className="font-bold text-sm truncate">Evrak No: {selectedDoc.doc_no}</h2>
+                <p className="text-[11px] font-bold text-[#60A5FA] uppercase tracking-wider">
+                  {meta.formTitle}
+                </p>
+                <h2 className="font-extrabold text-sm truncate mt-0.5">
+                  Evrak No: {selectedDoc.doc_no}
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedDoc(null)}
-                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center shrink-0"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white grid place-items-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -160,17 +243,17 @@ export const DocumentListPage: React.FC = () => {
 
             <div className="p-4 overflow-y-auto space-y-4">
               {/* Yazdırma üst bilgisi */}
-              <div className="rounded-xl bg-orange-50 border border-orange-200 p-3 space-y-1">
-                <div className="text-xs font-extrabold text-slate-900">
+              <div className="rounded-2xl bg-[#EEF0FA] p-3.5 space-y-1">
+                <div className="text-xs font-extrabold text-[#0D0E12]">
                   {selectedDoc.customer_code} — {selectedDoc.customer_name}
                 </div>
-                <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5 font-medium">
                   <span>Tarih: {formatDateTR(selectedDoc.created_at)}</span>
                   <span>Plaka: {selectedDoc.vehicle_plate}</span>
                   <span>Operatör: {selectedDoc.operator_name}</span>
                 </div>
                 {selectedDoc.notes && (
-                  <p className="text-[11px] text-slate-700 pt-1 border-t border-orange-200/70">
+                  <p className="text-[11px] text-slate-700 pt-1.5 mt-1 border-t border-slate-200/80">
                     Not: {selectedDoc.notes}
                   </p>
                 )}
@@ -178,21 +261,21 @@ export const DocumentListPage: React.FC = () => {
 
               {/* Verilen / Alınan özet */}
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 flex items-center justify-between">
-                  <span className="text-xs font-bold text-red-800 flex items-center gap-1">
+                <div className="rounded-2xl bg-[#1A3BF5] text-white p-3 flex items-center justify-between">
+                  <span className="text-xs font-extrabold flex items-center gap-1">
                     <ArrowUpRight className="w-4 h-4" />
                     VERİLEN
                   </span>
-                  <span className="text-lg font-extrabold text-red-700">
+                  <span className="text-xl font-black tabular-nums">
                     {selectedDoc.verilen_count}
                   </span>
                 </div>
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800 flex items-center gap-1">
+                <div className="rounded-2xl bg-[#DCFCE7] text-[#14532D] p-3 flex items-center justify-between">
+                  <span className="text-xs font-extrabold flex items-center gap-1">
                     <ArrowDownLeft className="w-4 h-4" />
                     ALINAN
                   </span>
-                  <span className="text-lg font-extrabold text-emerald-700">
+                  <span className="text-xl font-black tabular-nums">
                     {selectedDoc.alinan_count}
                   </span>
                 </div>
@@ -208,29 +291,29 @@ export const DocumentListPage: React.FC = () => {
                   selectedDoc.items.map((item, idx) => (
                     <div
                       key={`${item.qr_code}-${idx}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-center justify-between gap-2.5"
+                      className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <GasBadge gasType={item.gas_type} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono font-extrabold text-xs text-slate-900">
+                            <span className="font-mono font-extrabold text-xs text-[#0D0E12]">
                               {item.qr_code}
                             </span>
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                                 item.direction === 'verilen'
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                                  ? 'bg-[#EEF0FA] text-[#1A3BF5]'
+                                  : 'bg-[#DCFCE7] text-[#15803D]'
                               }`}
                             >
                               {item.direction === 'verilen' ? 'VERİLEN' : 'ALINAN'}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
                               {item.condition}
                             </span>
                             {item.scan_format && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-200/70 text-[9.5px] font-mono font-bold text-slate-700">
+                              <span className="px-1.5 py-0.5 rounded-full bg-slate-200/80 text-[9.5px] font-mono font-bold text-slate-700">
                                 {item.scan_format}
                               </span>
                             )}
@@ -250,10 +333,10 @@ export const DocumentListPage: React.FC = () => {
                       <Link
                         to={`/t/${encodeURIComponent(item.qr_code)}`}
                         onClick={() => setSelectedDoc(null)}
-                        className="no-print shrink-0 p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-[#F05A14]"
+                        className="no-print shrink-0 w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-[#1A3BF5] grid place-items-center"
                         title="Tüp Detay & Fizik Kartı"
                       >
-                        <ExternalLink className="w-4 h-4" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   ))
@@ -269,11 +352,11 @@ export const DocumentListPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="no-print p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2">
+            <div className="no-print p-4 bg-[#EEF0FA] flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex-1 py-2.5 rounded-xl bg-[#F05A14] text-white font-extrabold text-xs flex items-center justify-center gap-1.5"
+                className="flex-1 py-3 rounded-2xl bg-[#1A3BF5] hover:bg-[#142FD1] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#1A3BF5]/25"
               >
                 <Printer className="w-4 h-4" />
                 Fişi Yazdır
@@ -285,7 +368,7 @@ export const DocumentListPage: React.FC = () => {
                   setSelectedDoc(null);
                   void deleteFieldDocument(id);
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 font-bold text-xs flex items-center gap-1"
+                className="px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 font-extrabold text-xs flex items-center gap-1"
               >
                 <Trash2 className="w-4 h-4" />
                 Sil

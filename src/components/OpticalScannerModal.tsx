@@ -43,7 +43,6 @@ interface OpticalScannerModalProps {
   open: boolean;
   title?: string;
   subtitle?: string;
-  /** true ise her okumada kamera açık kalır (seri tüp ekleme için ideal) */
   continuous?: boolean;
   onScan: (payload: OpticalScanResultPayload) => { ok: boolean; message: string } | void;
   onClose: () => void;
@@ -92,7 +91,12 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
   const [autoFocusActive, setAutoFocusActive] = useState(false);
   const [framePreset, setFramePreset] = useState<FramePreset>('square');
   const [manualCode, setManualCode] = useState('');
-  const [feedback, setFeedback] = useState<{ ok: boolean; code: string; format: OpticalFormatLabel; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    ok: boolean;
+    code: string;
+    format: OpticalFormatLabel;
+    message: string;
+  } | null>(null);
 
   const scannerRef = useRef<Html5QrcodeType | null>(null);
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -137,7 +141,6 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
     const normalizedCode = extractOpticalCode(raw_qr_value);
     const now = Date.now();
 
-    // Seri taramada aynı kodu 1.6 saniye içinde çift eklemeyi önle
     if (
       lastCodeTimeRef.current.code === normalizedCode &&
       now - lastCodeTimeRef.current.at < 1600
@@ -207,7 +210,6 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
         () => {}
       );
 
-      // Torch & continuous autofocus capabilities
       const videoEl = document.querySelector(`#${readerId} video`) as HTMLVideoElement | null;
       const stream = videoEl?.srcObject as MediaStream | null;
       const track = stream?.getVideoTracks()?.[0] ?? null;
@@ -287,13 +289,13 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl border border-slate-200 max-h-[92dvh] flex flex-col">
-        {/* Turuncu El Terminali Başlık */}
-        <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between gap-2">
+    <div className="fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="w-full max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+        {/* Obsidyen Editorial Başlık */}
+        <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="font-bold text-base leading-tight truncate">{title}</h3>
-            <p className="text-[11px] text-orange-100 truncate">{subtitle}</p>
+            <h3 className="font-extrabold text-sm leading-tight truncate">{title}</h3>
+            <p className="text-[11px] text-slate-400 truncate mt-0.5">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -301,28 +303,28 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
               void stopCamera();
               onClose();
             }}
-            className="w-9 h-9 rounded-full bg-white text-[#F05A14] grid place-items-center shrink-0 active:scale-95"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white grid place-items-center shrink-0 active:scale-95"
             aria-label="Tarayıcıyı kapat"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
-        <div className="p-3.5 space-y-3 overflow-y-auto">
+        <div className="p-4 space-y-3 overflow-y-auto">
           {/* Format seçici + Oto-odak */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="inline-flex rounded-lg bg-slate-100 p-1">
+            <div className="inline-flex rounded-full bg-[#0D0E12] p-1">
               <button
                 type="button"
                 onClick={() => {
                   setFramePreset('square');
                   if (cameraActive) void startCamera('square');
                 }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold ${
-                  framePreset === 'square' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold ${
+                  framePreset === 'square' ? 'bg-white text-[#0D0E12]' : 'text-slate-400'
                 }`}
               >
-                <QrCode className="w-3.5 h-3.5 text-[#F05A14]" />
+                <QrCode className="w-3.5 h-3.5 text-[#1A3BF5]" />
                 QR / Data Matrix
               </button>
               <button
@@ -331,17 +333,17 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
                   setFramePreset('barcode');
                   if (cameraActive) void startCamera('barcode');
                 }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold ${
-                  framePreset === 'barcode' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold ${
+                  framePreset === 'barcode' ? 'bg-white text-[#0D0E12]' : 'text-slate-400'
                 }`}
               >
-                <ScanLine className="w-3.5 h-3.5 text-[#F05A14]" />
+                <ScanLine className="w-3.5 h-3.5 text-[#1A3BF5]" />
                 Barkod
               </button>
             </div>
 
             {cameraActive && autoFocusActive && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-extrabold">
                 <Focus className="w-3 h-3" />
                 Oto-Odak
               </span>
@@ -349,7 +351,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
           </div>
 
           {/* Kamera önizleme */}
-          <div className="relative rounded-xl overflow-hidden bg-slate-950 min-h-[250px] flex items-center justify-center">
+          <div className="relative rounded-[22px] overflow-hidden bg-[#0D0E12] min-h-[250px] flex items-center justify-center">
             <div id={readerId} className="w-full [&_video]:w-full [&_video]:object-cover" />
 
             {cameraActive && (
@@ -359,10 +361,10 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
                     framePreset === 'barcode' ? 'w-[84%] h-[116px]' : 'w-[200px] h-[200px]'
                   }`}
                 >
-                  <span className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-orange-400 rounded-tl-lg" />
-                  <span className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-orange-400 rounded-tr-lg" />
-                  <span className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-orange-400 rounded-bl-lg" />
-                  <span className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-orange-400 rounded-br-lg" />
+                  <span className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-[#60A5FA] rounded-tl-lg" />
+                  <span className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-[#60A5FA] rounded-tr-lg" />
+                  <span className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-[#60A5FA] rounded-bl-lg" />
+                  <span className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-[#60A5FA] rounded-br-lg" />
                   <div className="scan-laser-line" />
                 </div>
               </div>
@@ -372,22 +374,26 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
               <button
                 type="button"
                 onClick={() => void toggleTorch()}
-                className={`absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border shadow-md ${
+                className={`absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold border shadow-md ${
                   isTorchOn
-                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                    : 'bg-slate-900/80 text-white border-white/20'
+                    ? 'bg-amber-400 text-[#0D0E12] border-amber-300'
+                    : 'bg-[#0D0E12]/80 text-white border-white/20'
                 }`}
               >
-                {isTorchOn ? <Flashlight className="w-4 h-4" /> : <FlashlightOff className="w-4 h-4" />}
+                {isTorchOn ? (
+                  <Flashlight className="w-4 h-4" />
+                ) : (
+                  <FlashlightOff className="w-4 h-4" />
+                )}
                 {isTorchOn ? 'Flaş Açık' : 'El Feneri'}
               </button>
             )}
 
             {!cameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-slate-900 text-white gap-2.5">
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-gradient-to-b from-[#131726] to-[#0D0E12] text-white gap-2.5">
                 {cameraLoading ? (
                   <>
-                    <Loader2 className="w-7 h-7 text-orange-400 animate-spin" />
+                    <Loader2 className="w-7 h-7 text-[#60A5FA] animate-spin" />
                     <p className="text-xs font-semibold text-slate-200">Arka kamera açılıyor...</p>
                   </>
                 ) : nativeScannerAvailable ? (
@@ -395,7 +401,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openNativeScanner(framePreset)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F05A14] text-white font-extrabold text-sm"
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1A3BF5] text-white font-extrabold text-sm shadow-lg shadow-[#1A3BF5]/35"
                     >
                       <Camera className="w-4 h-4" />
                       iOS Kamera ile Okut
@@ -412,7 +418,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void startCamera(framePreset)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F05A14] text-white font-extrabold text-sm"
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1A3BF5] text-white font-extrabold text-sm shadow-lg shadow-[#1A3BF5]/35"
                   >
                     <Camera className="w-4 h-4" />
                     Kamerayı Başlat
@@ -423,7 +429,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
           </div>
 
           {cameraError && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-center gap-2">
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>{cameraError}</span>
             </div>
@@ -431,21 +437,21 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
 
           {feedback && (
             <div
-              className={`rounded-lg border px-3 py-2 text-xs font-semibold flex items-center justify-between gap-2 ${
+              className={`rounded-2xl border px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 ${
                 feedback.ok
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  ? 'bg-[#DCFCE7] border-emerald-200 text-[#14532D]'
                   : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {feedback.ok ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
                 ) : (
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                 )}
                 <span className="truncate">{feedback.message}</span>
               </div>
-              <span className="px-2 py-0.5 rounded bg-white border text-[10px] font-mono font-bold shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-mono font-bold shrink-0">
                 {feedback.format}
               </span>
             </div>
@@ -463,18 +469,18 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
             className="flex gap-2"
           >
             <div className="relative flex-1">
-              <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Keyboard className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                placeholder="Barkod / Tüp kodu yazın (Örn: TR-O2-1042)"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-mono text-xs font-bold uppercase focus:bg-white focus:border-[#F05A14] outline-none"
+                placeholder="Barkod / Tüp kodu (Örn: TR-O2-1042)"
+                className="w-full pl-10 pr-3 py-2.5 rounded-full border border-slate-200 bg-[#EEF0FA]/60 font-mono text-xs font-bold uppercase focus:bg-white focus:border-[#1A3BF5] outline-none"
               />
             </div>
             <button
               type="submit"
-              className="px-4 py-2.5 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold shrink-0 active:brightness-90"
+              className="px-5 py-2.5 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold shrink-0 active:brightness-90"
             >
               Ekle
             </button>
@@ -487,7 +493,7 @@ export const OpticalScannerModal: React.FC<OpticalScannerModalProps> = ({
                 void stopCamera();
                 onClose();
               }}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold"
+              className="w-full py-3 rounded-2xl bg-[#0D0E12] text-white text-xs font-extrabold"
             >
               Taramayı Bitir ve Listeye Dön
             </button>

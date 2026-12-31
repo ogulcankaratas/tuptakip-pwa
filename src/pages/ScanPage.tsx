@@ -81,7 +81,7 @@ function getFormatBadgeStyle(format: OpticalFormatLabel): string {
     case 'EAN-13':
       return 'bg-emerald-100 text-emerald-800 border-emerald-300';
     case 'QR':
-      return 'bg-sky-100 text-sky-800 border-sky-300';
+      return 'bg-[#EEF0FA] text-[#1A3BF5] border-[#1A3BF5]/25';
     default:
       return 'bg-slate-100 text-slate-700 border-slate-300';
   }
@@ -136,7 +136,9 @@ export const ScanPage: React.FC = () => {
     }
   };
 
-  const processOpticalPayloadRef = useRef<(decodedText: string, formatLabel: OpticalFormatLabel) => void>(() => {});
+  const processOpticalPayloadRef = useRef<
+    (decodedText: string, formatLabel: OpticalFormatLabel) => void
+  >(() => {});
 
   useEffect(() => {
     const unsubscribe = subscribeNativeScan(({ rawValue, formatLabel }) => {
@@ -232,7 +234,6 @@ export const ScanPage: React.FC = () => {
     try {
       await stopCamera();
 
-      // Performans: 340 KB'lık html5-qrcode motorunu yalnızca kamera açılırken dinamik yükle!
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
 
       const formatsToSupport = [
@@ -276,9 +277,7 @@ export const ScanPage: React.FC = () => {
           const formatLabel = resolveOpticalFormatLabel(decodedResult);
           processOpticalPayload(decodedText, formatLabel);
         },
-        () => {
-          // Kare bazlı okunamama hatalarını yoksay
-        }
+        () => {}
       );
 
       await configureTrackCapabilities(qr);
@@ -326,250 +325,252 @@ export const ScanPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
-      <MobileHeader title="Tüp Detayı" backTo="/" />
+    <div className="flex-1 flex flex-col bg-[#0D0E12]">
+      <MobileHeader
+        title="Tüp Detayı & Tarayıcı"
+        subtitle="QR, Data Matrix ve Barkod"
+        backTo="/"
+      />
 
-      <div className="p-3 pb-8 space-y-4">
-        <p className="text-xs font-semibold text-slate-600 px-1">
-          QR, Data Matrix veya çizgili barkodu okutarak anlık basınç, kantar ve kalan süre kartını açın.
-        </p>
-
-        {/* Kamera Alanı */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => handleFramePresetChange('square')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                framePreset === 'square' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-              }`}
-            >
-              <QrCode className="w-3.5 h-3.5 text-sky-600" />
-              QR / Data Matrix
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFramePresetChange('barcode')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                framePreset === 'barcode' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-              }`}
-            >
-              <ScanLine className="w-3.5 h-3.5 text-amber-600" />
-              Çizgili Barkod
-            </button>
-          </div>
-
-          {cameraActive && autoFocusActive && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-              <Focus className="w-3.5 h-3.5" />
-              Oto-Odak Açık
-            </span>
-          )}
-        </div>
-
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 min-h-[290px] sm:min-h-[330px] flex flex-col items-center justify-center">
-          <div id="qr-reader" className="w-full" />
-
-          {cameraActive && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div
-                className={`relative transition-all duration-200 ${
-                  framePreset === 'barcode'
-                    ? 'w-[82%] max-w-[330px] h-[132px]'
-                    : 'w-[224px] h-[224px]'
+      <div className="flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+        {/* Kamera Bento Kartı */}
+        <section className="rounded-[28px] bg-white p-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-full bg-[#0D0E12] p-1">
+              <button
+                type="button"
+                onClick={() => handleFramePresetChange('square')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition ${
+                  framePreset === 'square' ? 'bg-white text-[#0D0E12]' : 'text-slate-400'
                 }`}
               >
-                <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-sky-400 rounded-tl-xl" />
-                <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-sky-400 rounded-tr-xl" />
-                <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-sky-400 rounded-bl-xl" />
-                <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-sky-400 rounded-br-xl" />
-                <div className="scan-laser-line" />
-              </div>
-
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/75 text-white text-[11px] font-semibold whitespace-nowrap">
-                Etiketi çerçevenin içine getirin
-              </div>
+                <QrCode className="w-3.5 h-3.5 text-[#1A3BF5]" />
+                QR / Data Matrix
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFramePresetChange('barcode')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition ${
+                  framePreset === 'barcode' ? 'bg-white text-[#0D0E12]' : 'text-slate-400'
+                }`}
+              >
+                <ScanLine className="w-3.5 h-3.5 text-[#1A3BF5]" />
+                Barkod
+              </button>
             </div>
-          )}
 
-          {/* El Feneri (Yalnızca destekleyen cihazlarda görünür) */}
-          {cameraActive && torchSupported && (
-            <button
-              type="button"
-              onClick={() => void toggleTorch()}
-              aria-pressed={isTorchOn}
-              className={`absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border shadow-lg transition-all active:scale-95 ${
-                isTorchOn
-                  ? 'bg-amber-400 text-slate-950 border-amber-300'
-                  : 'bg-slate-900/80 text-white border-white/20'
-              }`}
-            >
-              {isTorchOn ? (
-                <>
-                  <Flashlight className="w-4 h-4" />
-                  <span>Flaş Açık</span>
-                </>
-              ) : (
-                <>
-                  <FlashlightOff className="w-4 h-4" />
-                  <span>El Feneri</span>
-                </>
-              )}
-            </button>
-          )}
+            {cameraActive && autoFocusActive && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-extrabold">
+                <Focus className="w-3.5 h-3.5" />
+                Oto-Odak
+              </span>
+            )}
+          </div>
 
-          {!cameraActive && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-900 text-white">
-              <div className="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-400/30 grid place-items-center mb-3.5">
-                <QrCode className="w-7 h-7 text-sky-400" />
+          <div className="relative rounded-[22px] overflow-hidden bg-[#0D0E12] min-h-[290px] sm:min-h-[330px] flex flex-col items-center justify-center">
+            <div id="qr-reader" className="w-full" />
+
+            {cameraActive && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div
+                  className={`relative transition-all duration-200 ${
+                    framePreset === 'barcode'
+                      ? 'w-[82%] max-w-[330px] h-[132px]'
+                      : 'w-[224px] h-[224px]'
+                  }`}
+                >
+                  <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-[#60A5FA] rounded-tl-xl" />
+                  <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-[#60A5FA] rounded-tr-xl" />
+                  <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-[#60A5FA] rounded-bl-xl" />
+                  <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-[#60A5FA] rounded-br-xl" />
+                  <div className="scan-laser-line" />
+                </div>
+
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-[#0D0E12]/80 text-white text-[11px] font-bold whitespace-nowrap">
+                  Etiketi çerçevenin içine getirin
+                </div>
               </div>
-              <p className="font-bold text-base">Kamerayı Açıp Etiketi Okutun</p>
-              <p className="text-xs text-slate-300 mt-1 max-w-xs">
-                QR, Data Matrix, Code 128, Code 39 ve EAN-13 kodlarını otomatik tanır.
-              </p>
-              {nativeScannerAvailable ? (
-                <div className="mt-4 flex flex-col items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handledRef.current = false;
-                      triggerNativeHaptic('light');
-                      openNativeScanner(framePreset);
-                    }}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
-                  >
-                    <Camera className="w-5 h-5" />
-                    iOS Kamera ile Tara
-                  </button>
+            )}
+
+            {cameraActive && torchSupported && (
+              <button
+                type="button"
+                onClick={() => void toggleTorch()}
+                aria-pressed={isTorchOn}
+                className={`absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border shadow-lg transition-all active:scale-95 ${
+                  isTorchOn
+                    ? 'bg-amber-400 text-[#0D0E12] border-amber-300'
+                    : 'bg-[#0D0E12]/80 text-white border-white/20'
+                }`}
+              >
+                {isTorchOn ? (
+                  <>
+                    <Flashlight className="w-4 h-4" />
+                    <span>Flaş Açık</span>
+                  </>
+                ) : (
+                  <>
+                    <FlashlightOff className="w-4 h-4" />
+                    <span>El Feneri</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {!cameraActive && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-[#131726] to-[#0D0E12] text-white">
+                <div className="w-16 h-16 rounded-full bg-[#1A3BF5]/20 border border-[#1A3BF5]/50 grid place-items-center mb-3.5">
+                  <QrCode className="w-8 h-8 text-[#60A5FA]" />
+                </div>
+                <p className="font-extrabold text-base">Kamerayı Açıp Etiketi Okutun</p>
+                <p className="text-xs text-slate-400 mt-1 max-w-xs">
+                  QR, Data Matrix, Code 128, Code 39 ve EAN-13 kodlarını anında algılar.
+                </p>
+                {nativeScannerAvailable ? (
+                  <div className="mt-5 flex flex-col items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handledRef.current = false;
+                        triggerNativeHaptic('light');
+                        openNativeScanner(framePreset);
+                      }}
+                      className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#1A3BF5] hover:bg-[#2345FA] text-white font-extrabold text-sm shadow-lg shadow-[#1A3BF5]/35 active:scale-95 transition"
+                    >
+                      <Camera className="w-5 h-5" />
+                      iOS Kamera ile Tara
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cameraLoading}
+                      onClick={() => void startCamera(framePreset)}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 disabled:opacity-60 text-slate-200 font-bold text-xs"
+                    >
+                      {cameraLoading ? 'Web Kamerası Açılıyor...' : 'Web Kamerası ile Devam Et'}
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
                     disabled={cameraLoading}
                     onClick={() => void startCamera(framePreset)}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-60 text-slate-200 font-semibold text-xs"
+                    className="mt-5 inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#1A3BF5] hover:bg-[#2345FA] disabled:opacity-60 text-white font-extrabold text-sm shadow-lg shadow-[#1A3BF5]/35 active:scale-95 transition"
                   >
-                    {cameraLoading ? 'Web Kamerası Açılıyor...' : 'Web Kamerası ile Devam Et'}
+                    {cameraLoading ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        Kamera Açılıyor...
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-5 h-5" />
+                        Kamerayı Başlat
+                      </>
+                    )}
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={cameraLoading}
-                  onClick={() => void startCamera(framePreset)}
-                  className="mt-4 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 active:scale-95"
-                >
-                  {cameraLoading ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Kamera Açılıyor...
-                    </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {cameraActive && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#15803D] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                Kamera hazır — kod aranıyor
+              </span>
+              <button
+                type="button"
+                onClick={() => void stopCamera()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#EEF0FA] text-[#0D0E12] text-xs font-extrabold"
+              >
+                <CameraOff className="w-3.5 h-3.5" />
+                Kapat
+              </button>
+            </div>
+          )}
+
+          {lastScan && (
+            <div
+              className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                lastScan.matched
+                  ? 'bg-[#DCFCE7] border-emerald-200'
+                  : 'bg-amber-50 border-amber-200'
+              }`}
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {lastScan.matched ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
                   ) : (
-                    <>
-                      <Camera className="w-5 h-5" />
-                      Kamerayı Başlat
-                    </>
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                   )}
-                </button>
+                  <span className="text-xs font-extrabold text-[#0D0E12]">
+                    {lastScan.matched ? 'Tüp bulundu, açılıyor...' : 'Bu kod henüz kayıtlı değil'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10.5px] font-mono font-extrabold border ${getFormatBadgeStyle(
+                      lastScan.formatLabel
+                    )}`}
+                  >
+                    {lastScan.formatLabel}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 font-mono break-all">
+                  Okunan Kod: <strong className="text-[#0D0E12]">{lastScan.raw_qr_value}</strong>
+                </div>
+              </div>
+
+              {!lastScan.matched && (
+                <Link
+                  to={`/admin?tab=inventory&prefill_qr=${encodeURIComponent(
+                    lastScan.raw_qr_value
+                  )}&prefill_format=${encodeURIComponent(lastScan.formatLabel)}`}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#0D0E12] text-white text-xs font-extrabold"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  Yeni Tüp Olarak Kaydet
+                </Link>
               )}
             </div>
           )}
-        </div>
 
-        {cameraActive && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Kamera hazır — kod aranıyor
-            </span>
-            <button
-              type="button"
-              onClick={() => void stopCamera()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-            >
-              <CameraOff className="w-4 h-4" />
-              Kapat
-            </button>
-          </div>
-        )}
-
-        {/* Okunan Kod Sonucu */}
-        {lastScan && (
-          <div
-            className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-              lastScan.matched ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
-            }`}
-          >
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                {lastScan.matched ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                )}
-                <span className="text-xs font-extrabold text-slate-900">
-                  {lastScan.matched ? 'Tüp bulundu, açılıyor...' : 'Bu kod henüz kayıtlı değil'}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-extrabold border ${getFormatBadgeStyle(
-                    lastScan.formatLabel
-                  )}`}
-                >
-                  {lastScan.formatLabel}
-                </span>
-              </div>
-              <div className="text-xs text-slate-600 font-mono break-all">
-                Okunan Kod: <strong className="text-slate-900">{lastScan.raw_qr_value}</strong>
-              </div>
+          {cameraError && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 font-semibold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{cameraError}</span>
             </div>
+          )}
+        </section>
 
-            {!lastScan.matched && (
-              <Link
-                to={`/admin?tab=inventory&prefill_qr=${encodeURIComponent(
-                  lastScan.raw_qr_value
-                )}&prefill_format=${encodeURIComponent(lastScan.formatLabel)}`}
-                className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
-              >
-                <PlusCircle className="w-4 h-4" />
-                Yeni Tüp Olarak Kaydet
-              </Link>
-            )}
-          </div>
-        )}
-
-        {cameraError && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 font-medium flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>{cameraError}</span>
-          </div>
-        )}
-
-        {/* Elle Kod Girme */}
-        <form onSubmit={handleManualSubmit} className="pt-2 border-t border-slate-100">
-          <label
-            htmlFor="manualQrInput"
-            className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mb-2"
-          >
-            <Keyboard className="w-3.5 h-3.5" />
-            Veya tüp kodunu elle yazın
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="manualQrInput"
-              type="text"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value)}
-              placeholder="Örn: TR-O2-1042"
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-semibold uppercase focus:bg-white focus:border-sky-500 outline-none"
-            />
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#F05A14] hover:bg-[#D84B0A] text-white text-sm font-extrabold shrink-0"
+        {/* Elle Kod Girme Bento Kartı */}
+        <section className="rounded-[26px] bg-[#EEF0FA] p-4">
+          <form onSubmit={handleManualSubmit} className="space-y-2.5">
+            <label
+              htmlFor="manualQrInput"
+              className="text-xs font-extrabold text-[#0D0E12] flex items-center gap-1.5"
             >
-              Aç
-            </button>
-          </div>
-        </form>
-      </section>
+              <Keyboard className="w-4 h-4 text-[#1A3BF5]" />
+              Veya tüp kodunu elle yazın
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="manualQrInput"
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                placeholder="Örn: TR-O2-1042"
+                className="flex-1 px-4 py-3 rounded-full border border-slate-200 bg-white font-mono text-sm font-bold uppercase focus:border-[#1A3BF5] outline-none"
+              />
+              <button
+                type="submit"
+                className="px-6 py-3 rounded-full bg-[#1A3BF5] hover:bg-[#142FD1] text-white text-sm font-extrabold shrink-0 shadow-md shadow-[#1A3BF5]/25"
+              >
+                Aç
+              </button>
+            </div>
+          </form>
+        </section>
       </div>
     </div>
   );

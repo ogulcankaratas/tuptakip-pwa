@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowRightLeft,
   Barcode,
-  ChevronRight,
   ExternalLink,
   History,
   PlusCircle,
@@ -147,231 +146,246 @@ export const DepotTransferPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
+    <div className="flex-1 flex flex-col bg-[#0D0E12]">
       <MobileHeader
         title="Depo Transfer"
+        subtitle={`${items.length} tüp kuyrukta`}
         backTo="/"
         rightSlot={
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
             aria-label="Transfer Geçmişi"
-            className="w-9 h-9 rounded-full bg-white text-[#F05A14] grid place-items-center shadow-xs"
+            className={`w-10 h-10 rounded-full grid place-items-center transition ${
+              showHistory ? 'bg-[#1A3BF5] text-white' : 'bg-white/10 text-white'
+            }`}
           >
-            <History className="w-5 h-5" />
+            <History className="w-4.5 h-4.5" />
           </button>
         }
       />
 
-      {/* 4'lü Turuncu İşlem Araç Çubuğu: EKLE | BARKOD | YAZDIR | KAYDET (Screenshot 2) */}
-      <div className="no-print grid grid-cols-4 bg-[#F56A18] text-white select-none">
-        <button
-          type="button"
-          onClick={() => setShowCylinderPicker(true)}
-          className="py-3.5 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <PlusCircle className="w-8 h-8 fill-white text-[#F56A18]" />
-          <span className="text-[11px] font-bold tracking-wide">EKLE</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowScanner(true)}
-          className="py-3.5 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <Barcode className="w-8 h-8" />
-          <span className="text-[11px] font-bold tracking-wide">BARKOD</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="py-3.5 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <Printer className="w-8 h-8" />
-          <span className="text-[11px] font-bold tracking-wide">YAZDIR</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSaveTransfer()}
-          className="py-3.5 px-1 flex flex-col items-center justify-center gap-1 bg-[#E53E08] hover:brightness-105 active:brightness-90 border-t-[3px] border-yellow-300 disabled:opacity-60"
-        >
-          <Save className="w-8 h-8" />
-          <span className="text-[11px] font-bold tracking-wide">
-            {saving ? '...' : 'KAYDET'}
-          </span>
-        </button>
-      </div>
-
-      {/* Kırmızı Kaynak > Hedef Transfer Şeridi */}
-      <div className="no-print bg-white p-1.5">
-        <div className="bg-[#E02401] text-white rounded-[2px] flex items-center justify-between px-2 py-2.5 gap-1">
-          <button
-            type="button"
-            onClick={() => setLocationPickerFor('source')}
-            className="flex-1 text-left px-2 py-1 rounded hover:bg-white/10 transition min-w-0"
-          >
-            <div className="text-[10px] uppercase tracking-wider text-red-100/90 font-semibold">
-              Kaynak
-            </div>
-            <div className="text-[16px] font-extrabold font-mono truncate">{sourceLocation}</div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSourceLocation(targetLocation);
-              setTargetLocation(sourceLocation);
-            }}
-            title="Kaynak ve Hedefi Değiştir"
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 grid place-items-center shrink-0 active:scale-95"
-          >
-            <ChevronRight className="w-6 h-6 text-white stroke-[3]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setLocationPickerFor('target')}
-            className="flex-1 text-right px-2 py-1 rounded hover:bg-white/10 transition min-w-0"
-          >
-            <div className="text-[10px] uppercase tracking-wider text-red-100/90 font-semibold">
-              Hedef
-            </div>
-            <div className="text-[16px] font-extrabold truncate">{targetLocation}</div>
-          </button>
-        </div>
-      </div>
-
-      {/* Toplam Sayaç Şeridi */}
-      <div className="no-print bg-[#EA510E] text-white px-4 py-1.5 flex items-center justify-between text-[13.5px] font-bold">
-        <span>Toplam : {items.length}</span>
-        <span className="text-xs font-semibold text-orange-100">
-          {sourceLocation} → {targetLocation}
-        </span>
-      </div>
-
-      {/* Radyo Filtre: Tümü / Dolu / Boş (Screenshot 2'de Dolu varsayılan) */}
-      <div className="no-print bg-[#FA8C16] px-4 py-2.5 flex items-center gap-6 text-[14px] font-semibold text-slate-950">
-        {(['Tümü', 'Dolu', 'Boş'] as FieldFilterCondition[]).map((cond) => {
-          const checked = conditionFilter === cond;
-          return (
-            <button
-              key={cond}
-              type="button"
-              onClick={() => setConditionFilter(cond)}
-              className="inline-flex items-center gap-2 focus:outline-none"
-            >
-              <span
-                className={`w-5 h-5 rounded-full border-2 grid place-items-center transition ${
-                  checked ? 'border-sky-600 bg-sky-100' : 'border-slate-900/75 bg-transparent'
-                }`}
-              >
-                {checked && <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />}
-              </span>
-              <span>{cond}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Transfer Kuyruğu veya Geçmiş */}
-      <div className="no-print flex-1 p-3 space-y-2.5">
-        {visibleItems.length === 0 ? (
-          <div className="py-8 text-center space-y-2 text-slate-500">
-            <p className="text-xs font-bold">Transfer listesi boş</p>
-            <p className="text-[11px] max-w-xs mx-auto">
-              <strong>BARKOD</strong> ile tüp etiketlerini seri okutun veya <strong>EKLE</strong> ile
-              tüp seçip <strong>KAYDET</strong>&apos;e basın.
-            </p>
+      <div className="no-print flex-1 px-2.5 pt-1 pb-28 space-y-2.5">
+        {/* 1. Elektrik Kobalt Rota Kartı (Kaynak ⇄ Hedef) */}
+        <section className="rounded-[28px] bg-[#1A3BF5] text-white p-4 space-y-3 shadow-[0_12px_30px_rgba(26,59,245,0.3)]">
+          <div className="flex items-center justify-between text-[11px] font-bold text-blue-100">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
+              Transfer Rotası
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white font-extrabold tabular-nums">
+              Toplam: {items.length} Tüp
+            </span>
           </div>
-        ) : (
-          visibleItems.map((item) => (
-            <div
-              key={item.qr_code}
-              className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs flex items-center justify-between gap-2.5"
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setLocationPickerFor('source')}
+              className="flex-1 text-left rounded-2xl bg-white/12 hover:bg-white/18 px-3.5 py-2.5 transition min-w-0"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <GasBadge gasType={item.gas_type} size="sm" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-mono font-extrabold text-xs text-slate-900">
-                      {item.qr_code}
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                      {item.condition}
-                    </span>
-                    {item.has_anomaly && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 inline-flex items-center gap-0.5">
-                        <AlertOctagon className="w-3 h-3" /> Sızıntı
+              <div className="text-[10px] uppercase tracking-wider text-blue-100 font-bold">
+                Kaynak
+              </div>
+              <div className="text-[15px] font-extrabold font-mono truncate mt-0.5">
+                {sourceLocation}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSourceLocation(targetLocation);
+                setTargetLocation(sourceLocation);
+              }}
+              title="Kaynak ve Hedefi Değiştir"
+              className="w-10 h-10 rounded-full bg-white text-[#1A3BF5] grid place-items-center shrink-0 shadow-md active:scale-95 transition"
+            >
+              <ArrowRightLeft className="w-4.5 h-4.5 stroke-[2.5]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLocationPickerFor('target')}
+              className="flex-1 text-right rounded-2xl bg-white/12 hover:bg-white/18 px-3.5 py-2.5 transition min-w-0"
+            >
+              <div className="text-[10px] uppercase tracking-wider text-blue-100 font-bold">
+                Hedef
+              </div>
+              <div className="text-[15px] font-extrabold truncate mt-0.5">{targetLocation}</div>
+            </button>
+          </div>
+        </section>
+
+        {/* 2. 4'lü İşlem Komut Deck & Filtreler */}
+        <section className="rounded-[26px] bg-white p-2.5 space-y-2.5">
+          <div className="grid grid-cols-4 gap-1.5 select-none">
+            <button
+              type="button"
+              onClick={() => setShowCylinderPicker(true)}
+              className="py-2.5 px-1 rounded-2xl bg-[#EEF0FA] hover:bg-[#E2E6F7] text-[#0D0E12] flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+            >
+              <PlusCircle className="w-5 h-5 text-[#1A3BF5]" />
+              <span className="text-[10.5px] font-extrabold">EKLE</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="py-2.5 px-1 rounded-2xl bg-[#1A3BF5] hover:bg-[#142FD1] text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition shadow-md shadow-[#1A3BF5]/25"
+            >
+              <Barcode className="w-5 h-5" />
+              <span className="text-[10.5px] font-extrabold">BARKOD</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="py-2.5 px-1 rounded-2xl bg-[#EEF0FA] hover:bg-[#E2E6F7] text-[#0D0E12] flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+            >
+              <Printer className="w-5 h-5 text-slate-700" />
+              <span className="text-[10.5px] font-extrabold">YAZDIR</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSaveTransfer()}
+              className="py-2.5 px-1 rounded-2xl bg-[#0D0E12] hover:bg-slate-800 text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition disabled:opacity-60"
+            >
+              <Save className="w-5 h-5 text-[#4ADE80]" />
+              <span className="text-[10.5px] font-extrabold">{saving ? '...' : 'KAYDET'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-1.5">
+              {(['Tümü', 'Dolu', 'Boş'] as FieldFilterCondition[]).map((cond) => {
+                const checked = conditionFilter === cond;
+                return (
+                  <button
+                    key={cond}
+                    type="button"
+                    onClick={() => setConditionFilter(cond)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition ${
+                      checked
+                        ? 'bg-[#1A3BF5] text-white'
+                        : 'bg-[#EEF0FA] text-slate-700 hover:bg-[#E2E6F7]'
+                    }`}
+                  >
+                    {cond}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">
+              {visibleItems.length} seçili
+            </span>
+          </div>
+        </section>
+
+        {/* 3. Transfer Kuyruğu Bento */}
+        <section className="rounded-[28px] bg-[#EEF0FA] p-3.5 space-y-2.5">
+          {visibleItems.length === 0 ? (
+            <div className="rounded-[22px] bg-white py-8 px-4 text-center space-y-1.5">
+              <p className="text-xs font-extrabold text-[#0D0E12]">Transfer listesi boş</p>
+              <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                <strong>BARKOD</strong> ile tüp etiketlerini seri okutun veya <strong>EKLE</strong>{' '}
+                ile tüp seçip <strong>KAYDET</strong>&apos;e basın.
+              </p>
+            </div>
+          ) : (
+            visibleItems.map((item) => (
+              <div
+                key={item.qr_code}
+                className="rounded-[22px] bg-white p-3.5 shadow-2xs flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <GasBadge gasType={item.gas_type} size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono font-extrabold text-xs text-[#0D0E12]">
+                        {item.qr_code}
                       </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-600 truncate mt-0.5">
-                    {item.gas_type} • {item.reading_summary}
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF0FA] text-slate-700">
+                        {item.condition}
+                      </span>
+                      {item.has_anomaly && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 inline-flex items-center gap-0.5">
+                          <AlertOctagon className="w-3 h-3" /> Sızıntı
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                      {item.gas_type} • {item.reading_summary}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Link
-                  to={`/t/${encodeURIComponent(item.qr_code)}`}
-                  className="p-1.5 rounded-lg bg-slate-100 text-slate-700"
-                  title="Tüp Detayı"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setItems((prev) => prev.filter((i) => i.qr_code !== item.qr_code))}
-                  className="p-1.5 rounded-lg bg-red-50 text-red-600"
-                  aria-label="Kaldır"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Link
+                    to={`/t/${encodeURIComponent(item.qr_code)}`}
+                    className="w-8 h-8 rounded-full bg-[#EEF0FA] text-[#0D0E12] grid place-items-center"
+                    title="Tüp Detayı"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItems((prev) => prev.filter((i) => i.qr_code !== item.qr_code))
+                    }
+                    className="w-8 h-8 rounded-full bg-red-50 text-red-600 grid place-items-center"
+                    aria-label="Kaldır"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))
-        )}
+            ))
+          )}
+        </section>
 
-        {/* Son Depo Transferleri */}
+        {/* 4. Son Depo Transferleri Bento */}
         {(showHistory || transfers.length > 0) && (
-          <div className="pt-3 border-t border-slate-200 space-y-2">
+          <section className="rounded-[28px] bg-white p-4 space-y-2.5">
             <button
               type="button"
               onClick={() => setShowHistory((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-extrabold text-slate-600"
+              className="w-full flex items-center justify-between text-xs font-extrabold text-[#0D0E12]"
             >
               <span className="flex items-center gap-1.5">
-                <ArrowRightLeft className="w-3.5 h-3.5 text-[#F05A14]" />
+                <ArrowRightLeft className="w-4 h-4 text-[#1A3BF5]" />
                 Son Depo Transferleri ({transfers.length})
               </span>
-              <span className="text-[11px] text-[#F05A14]">{showHistory ? 'Gizle' : 'Göster'}</span>
+              <span className="text-[11px] font-extrabold text-[#1A3BF5]">
+                {showHistory ? 'Gizle' : 'Göster'}
+              </span>
             </button>
+
             {showHistory &&
               transfers.slice(0, 8).map((t) => (
                 <div
                   key={t.id}
-                  className="rounded-xl bg-white border border-slate-200 p-3 text-xs space-y-1"
+                  className="rounded-2xl bg-[#EEF0FA]/70 p-3 text-xs space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-extrabold text-slate-900">{t.doc_no}</span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="font-mono font-extrabold text-[#0D0E12]">{t.doc_no}</span>
+                    <span className="text-[10.5px] text-slate-500">
                       {formatTimestampTR(t.created_at)}
                     </span>
                   </div>
-                  <div className="font-bold text-[#F05A14] flex items-center gap-1.5">
+                  <div className="font-bold text-[#1A3BF5] flex items-center gap-1.5 flex-wrap">
                     <span>{t.source_location}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                     <span>{t.target_location}</span>
-                    <span className="ml-auto px-2 py-0.5 rounded bg-orange-50 text-orange-800 text-[10.5px]">
+                    <span className="ml-auto px-2.5 py-0.5 rounded-full bg-white text-[#0D0E12] text-[10.5px] font-extrabold">
                       {t.total_count} Tüp
                     </span>
                   </div>
                 </div>
               ))}
-          </div>
+          </section>
         )}
       </div>
 
@@ -395,8 +409,8 @@ export const DepotTransferPage: React.FC = () => {
         <ul className="text-xs list-disc pl-5 space-y-1">
           {items.map((i) => (
             <li key={i.qr_code}>
-              <strong>{i.qr_code}</strong> — {i.gas_type} ({i.water_volume_liters} L) [{i.condition} —{' '}
-              {i.reading_summary}]
+              <strong>{i.qr_code}</strong> — {i.gas_type} ({i.water_volume_liters} L) [{i.condition}{' '}
+              — {i.reading_summary}]
             </li>
           ))}
         </ul>
@@ -404,16 +418,18 @@ export const DepotTransferPage: React.FC = () => {
 
       {/* Kaynak / Hedef Depo Seçici Modalı */}
       {locationPickerFor && (
-        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-md bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[80dvh] flex flex-col">
-            <div className="bg-[#E02401] text-white px-4 py-3 flex items-center justify-between">
-              <h2 className="font-bold text-sm">
-                {locationPickerFor === 'source' ? 'Kaynak Depo / Araç Seçin' : 'Hedef Depo / Araç Seçin'}
+        <div className="no-print fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[80dvh] flex flex-col">
+            <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between">
+              <h2 className="font-extrabold text-sm">
+                {locationPickerFor === 'source'
+                  ? 'Kaynak Depo / Araç Seçin'
+                  : 'Hedef Depo / Araç Seçin'}
               </h2>
               <button
                 type="button"
                 onClick={() => setLocationPickerFor(null)}
-                className="w-8 h-8 rounded-full bg-white text-[#E02401] grid place-items-center"
+                className="w-8 h-8 rounded-full bg-white/10 text-white grid place-items-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -428,12 +444,14 @@ export const DepotTransferPage: React.FC = () => {
                     else setTargetLocation(loc);
                     setLocationPickerFor(null);
                   }}
-                  className="w-full text-left px-4 py-3 text-sm font-bold text-slate-800 hover:bg-orange-50 flex items-center justify-between"
+                  className="w-full text-left px-5 py-3.5 text-sm font-bold text-[#0D0E12] hover:bg-[#EEF0FA]/70 flex items-center justify-between"
                 >
                   <span>{loc}</span>
                   {((locationPickerFor === 'source' && loc === sourceLocation) ||
                     (locationPickerFor === 'target' && loc === targetLocation)) && (
-                    <span className="text-xs font-extrabold text-[#F05A14]">Seçili</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#1A3BF5] text-white text-[11px] font-extrabold">
+                      Seçili
+                    </span>
                   )}
                 </button>
               ))}
@@ -444,25 +462,27 @@ export const DepotTransferPage: React.FC = () => {
 
       {/* Stoktan Tüp Seçici Modalı */}
       {showCylinderPicker && (
-        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col">
-            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between">
-              <h2 className="font-bold text-sm">Transfer Edilecek Tüp Seç ({conditionFilter})</h2>
+        <div className="no-print fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col">
+            <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between">
+              <h2 className="font-extrabold text-sm">
+                Transfer Edilecek Tüp Seç ({conditionFilter})
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowCylinderPicker(false)}
-                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+                className="w-8 h-8 rounded-full bg-white/10 text-white grid place-items-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-3 border-b border-slate-200">
+            <div className="p-3.5 border-b border-slate-100">
               <input
                 type="text"
                 value={cylSearch}
                 onChange={(e) => setCylSearch(e.target.value)}
                 placeholder="Tüp kodu, gaz veya konum ara..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold outline-none focus:border-[#F05A14]"
+                className="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-[#EEF0FA]/60 text-xs font-semibold outline-none focus:border-[#1A3BF5] focus:bg-white"
               />
             </div>
             <div className="overflow-y-auto divide-y divide-slate-100">
@@ -478,12 +498,12 @@ export const DepotTransferPage: React.FC = () => {
                       const res = addCylinder(cyl);
                       if (res.ok) pushToast({ tone: 'success', title: res.message });
                     }}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-orange-50 disabled:opacity-45 flex items-center justify-between gap-2"
+                    className="w-full text-left px-4 py-3 hover:bg-[#EEF0FA]/60 disabled:opacity-45 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <GasBadge gasType={cyl.gas_type} size="sm" />
                       <div className="min-w-0">
-                        <div className="font-mono font-extrabold text-xs text-slate-900">
+                        <div className="font-mono font-extrabold text-xs text-[#0D0E12]">
                           {cyl.qr_code}{' '}
                           <span className="font-sans font-semibold text-slate-500">
                             • {cyl.location}
@@ -494,7 +514,7 @@ export const DepotTransferPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-extrabold text-[#F05A14] shrink-0">
+                    <span className="text-xs font-extrabold text-[#1A3BF5] shrink-0">
                       {alreadyIn ? 'Listede' : '+ Ekle'}
                     </span>
                   </button>

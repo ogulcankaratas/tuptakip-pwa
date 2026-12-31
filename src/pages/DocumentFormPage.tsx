@@ -152,7 +152,6 @@ export const DocumentFormPage: React.FC = () => {
     }
 
     const item = buildItemFromCylinder(cyl, direction, scanFormat);
-    // ALINAN sekmesinde kullanıcı iade boş tüp alıyorsa ve filtre Boş ise koşulu Boş işaretle
     if (direction === 'alinan' && conditionFilter === 'Boş') {
       item.condition = 'Boş';
     }
@@ -249,258 +248,267 @@ export const DocumentFormPage: React.FC = () => {
   }, [cylinders, selectedCustomer]);
 
   return (
-    <div className="flex-1 flex flex-col bg-[#F4F4F5]">
-      <MobileHeader title={meta.formTitle} backTo={`/evrak/${resolvedType}`} />
+    <div className="flex-1 flex flex-col bg-[#0D0E12]">
+      <MobileHeader
+        title={meta.formTitle}
+        subtitle={`Plaka: ${operatorProfile.vehicle_plate} • V:${verilenCount} / A:${alinanCount}`}
+        backTo={`/evrak/${resolvedType}`}
+      />
 
-      {/* Müşteri Seçiniz Kutusu (Screenshots 3 & 6) */}
-      <div className="no-print bg-white p-1.5 border-b border-slate-200">
+      <div className="no-print flex-1 px-2.5 pt-1 pb-8 space-y-2.5">
+        {/* 1. Müşteri Seçici Bento Kartı */}
         <button
           type="button"
           onClick={() => setShowCustomerPicker(true)}
-          className="w-full min-h-[62px] px-3.5 py-2.5 text-left bg-[#F3D5B5] hover:bg-[#ECC9A3] border border-stone-500 rounded-[2px] flex items-center justify-between gap-2 transition active:brightness-95"
+          className={`w-full text-left rounded-[26px] p-4 flex items-center justify-between gap-3 transition active:scale-[0.99] ${
+            selectedCustomer ? 'bg-white text-[#0D0E12]' : 'bg-[#EEF0FA] text-[#0D0E12]'
+          }`}
         >
           <div className="min-w-0">
             {selectedCustomer ? (
               <>
-                <div className="text-[11px] font-mono font-extrabold text-stone-700">
-                  {selectedCustomer.code} • {selectedCustomer.city}
+                <div className="inline-flex items-center gap-1.5 text-[10.5px] font-mono font-extrabold text-[#1A3BF5]">
+                  <span>{selectedCustomer.code}</span>
+                  <span>•</span>
+                  <span className="font-sans">{selectedCustomer.city}</span>
                 </div>
-                <div className="text-[15px] font-extrabold text-stone-950 truncate">
+                <div className="text-[15px] font-extrabold text-[#0D0E12] truncate mt-0.5">
                   {selectedCustomer.name}
                 </div>
               </>
             ) : (
-              <span className="text-[17px] font-semibold text-stone-900">Müşteri seçiniz...</span>
+              <>
+                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1A3BF5]">
+                  1. Cari Hesap
+                </div>
+                <div className="text-[16px] font-extrabold text-[#0D0E12] mt-0.5">
+                  Müşteri seçiniz...
+                </div>
+              </>
             )}
           </div>
-          <Search className="w-5 h-5 text-stone-700 shrink-0" />
-        </button>
-      </div>
-
-      {/* 5'li Turuncu İşlem Araç Çubuğu: HESAP | EKLE | BARKOD | YAZDIR | KAYDET */}
-      <div className="no-print grid grid-cols-5 bg-[#F56A18] text-white select-none">
-        <button
-          type="button"
-          onClick={() => {
-            if (!selectedCustomer) {
-              setShowCustomerPicker(true);
-            } else {
-              setShowAccountModal(true);
-            }
-          }}
-          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <User className="w-7 h-7 fill-white stroke-white" />
-          <span className="text-[10.5px] font-bold tracking-wide">HESAP</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowCylinderPicker(true)}
-          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <PlusCircle className="w-7 h-7 fill-white text-[#F56A18]" />
-          <span className="text-[10.5px] font-bold tracking-wide">EKLE</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowScanner(true)}
-          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#F56A18] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <Barcode className="w-7 h-7" />
-          <span className="text-[10.5px] font-bold tracking-wide">BARKOD</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#EC4D10] hover:brightness-105 active:brightness-90 border-r border-white/10"
-        >
-          <Printer className="w-7 h-7" />
-          <span className="text-[10.5px] font-bold tracking-wide">YAZDIR</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSave()}
-          className="py-3 px-1 flex flex-col items-center justify-center gap-1 bg-[#E53E08] hover:brightness-105 active:brightness-90 disabled:opacity-60"
-        >
-          <Save className="w-7 h-7" />
-          <span className="text-[10.5px] font-bold tracking-wide">
-            {saving ? '...' : 'KAYDET'}
-          </span>
-        </button>
-      </div>
-
-      {/* Sayaç Şeridi (Verilen: X | Alınan: Y) */}
-      <div className="no-print bg-[#EA510E] text-white px-4 py-1.5 flex items-center justify-between text-[13px] font-bold border-t border-white/15">
-        <span>Plaka: {operatorProfile.vehicle_plate}</span>
-        <div className="flex items-center gap-3">
-          <span>Verilen: {verilenCount}</span>
-          <span className="opacity-60">|</span>
-          <span>Alınan: {alinanCount}</span>
-        </div>
-      </div>
-
-      {/* Radyo Filtre Şeridi: Tümü / Dolu / Boş (Screenshots 3 & 6) */}
-      <div className="no-print bg-[#FA8C16] px-4 py-2.5 flex items-center gap-6 text-[14px] font-semibold text-slate-950">
-        {(['Tümü', 'Dolu', 'Boş'] as FieldFilterCondition[]).map((cond) => {
-          const checked = conditionFilter === cond;
-          return (
-            <button
-              key={cond}
-              type="button"
-              onClick={() => setConditionFilter(cond)}
-              className="inline-flex items-center gap-2 focus:outline-none"
-            >
-              <span
-                className={`w-5 h-5 rounded-full border-2 grid place-items-center transition ${
-                  checked ? 'border-sky-600 bg-sky-100' : 'border-slate-900/75 bg-transparent'
-                }`}
-              >
-                {checked && <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />}
-              </span>
-              <span>{cond}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* VERİLEN | ALINAN Sekmeleri */}
-      <div className="no-print grid grid-cols-2 bg-[#F06418] text-white font-bold text-[13px] tracking-wider">
-        <button
-          type="button"
-          onClick={() => setActiveTab('verilen')}
-          className={`py-3 text-center transition border-t-[3px] ${
-            activeTab === 'verilen'
-              ? 'bg-[#E5370B] border-yellow-300 text-white'
-              : 'bg-[#F06418] border-transparent text-orange-100'
-          }`}
-        >
-          {meta.verilenLabel} ({verilenCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('alinan')}
-          className={`py-3 text-center transition border-t-[3px] ${
-            activeTab === 'alinan'
-              ? 'bg-[#E5370B] border-yellow-300 text-white'
-              : 'bg-[#F06418] border-transparent text-orange-100'
-          }`}
-        >
-          {meta.alinanLabel} ({alinanCount})
-        </button>
-      </div>
-
-      {/* Kalem Listesi */}
-      <div className="no-print flex-1 p-3 space-y-2.5">
-        {visibleItems.length === 0 ? (
-          <div className="py-10 text-center space-y-2 text-slate-500">
-            <p className="text-xs font-bold">
-              {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde henüz tüp yok
-            </p>
-            <p className="text-[11px] max-w-xs mx-auto">
-              Yukarıdaki <strong>BARKOD</strong> butonuyla QR / Data Matrix / barkod okutun veya{' '}
-              <strong>EKLE</strong> ile stoktan seçin.
-            </p>
+          <div className="w-10 h-10 rounded-full bg-[#1A3BF5] text-white grid place-items-center shrink-0 shadow-md shadow-[#1A3BF5]/25">
+            <Search className="w-4.5 h-4.5" />
           </div>
-        ) : (
-          visibleItems.map((item) => {
-            const safetyWarning =
-              item.direction === 'verilen' && (item.has_anomaly || item.condition === 'Boş');
-            return (
-              <div
-                key={`${item.qr_code}-${item.direction}`}
-                className={`rounded-xl border p-3 bg-white shadow-2xs space-y-2 ${
-                  safetyWarning ? 'border-red-400 bg-red-50/40' : 'border-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <GasBadge gasType={item.gas_type} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono font-extrabold text-xs text-slate-900">
-                          {item.qr_code}
-                        </span>
-                        <span className="text-[10.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                          {item.water_volume_liters} L
-                        </span>
-                        {item.scan_format && (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">
-                            {item.scan_format}
+        </button>
+
+        {/* 2. 5'li İşlem Komut Bento Kartı: HESAP | EKLE | BARKOD | YAZDIR | KAYDET */}
+        <section className="rounded-[26px] bg-white p-2.5 space-y-2.5">
+          <div className="grid grid-cols-5 gap-1.5 select-none">
+            <button
+              type="button"
+              onClick={() => {
+                if (!selectedCustomer) {
+                  setShowCustomerPicker(true);
+                } else {
+                  setShowAccountModal(true);
+                }
+              }}
+              className="py-2.5 px-1 rounded-2xl bg-[#EEF0FA] hover:bg-[#E2E6F7] text-[#0D0E12] flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+            >
+              <User className="w-5 h-5 text-[#1A3BF5]" />
+              <span className="text-[10px] font-extrabold tracking-wide">HESAP</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCylinderPicker(true)}
+              className="py-2.5 px-1 rounded-2xl bg-[#EEF0FA] hover:bg-[#E2E6F7] text-[#0D0E12] flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+            >
+              <PlusCircle className="w-5 h-5 text-[#1A3BF5]" />
+              <span className="text-[10px] font-extrabold tracking-wide">EKLE</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="py-2.5 px-1 rounded-2xl bg-[#1A3BF5] hover:bg-[#142FD1] text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition shadow-md shadow-[#1A3BF5]/30"
+            >
+              <Barcode className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold tracking-wide">BARKOD</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="py-2.5 px-1 rounded-2xl bg-[#EEF0FA] hover:bg-[#E2E6F7] text-[#0D0E12] flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+            >
+              <Printer className="w-5 h-5 text-slate-700" />
+              <span className="text-[10px] font-extrabold tracking-wide">YAZDIR</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              className="py-2.5 px-1 rounded-2xl bg-[#0D0E12] hover:bg-slate-800 text-white flex flex-col items-center justify-center gap-1 active:scale-95 transition disabled:opacity-60"
+            >
+              <Save className="w-5 h-5 text-[#4ADE80]" />
+              <span className="text-[10px] font-extrabold tracking-wide">
+                {saving ? '...' : 'KAYDET'}
+              </span>
+            </button>
+          </div>
+
+          {/* VERİLEN | ALINAN Editorial Segmented Toggle */}
+          <div className="grid grid-cols-2 p-1 rounded-full bg-[#0D0E12] text-xs font-extrabold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('verilen')}
+              className={`py-2.5 rounded-full text-center transition ${
+                activeTab === 'verilen'
+                  ? 'bg-white text-[#0D0E12] shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {meta.verilenLabel} ({verilenCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('alinan')}
+              className={`py-2.5 rounded-full text-center transition ${
+                activeTab === 'alinan'
+                  ? 'bg-white text-[#0D0E12] shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {meta.alinanLabel} ({alinanCount})
+            </button>
+          </div>
+
+          {/* Koşul Filtresi Pill Chips: Tümü / Dolu / Boş */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 px-1">
+            <div className="flex items-center gap-1.5">
+              {(['Tümü', 'Dolu', 'Boş'] as FieldFilterCondition[]).map((cond) => {
+                const checked = conditionFilter === cond;
+                return (
+                  <button
+                    key={cond}
+                    type="button"
+                    onClick={() => setConditionFilter(cond)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition ${
+                      checked
+                        ? 'bg-[#1A3BF5] text-white'
+                        : 'bg-[#EEF0FA] text-slate-700 hover:bg-[#E2E6F7]'
+                    }`}
+                  >
+                    {cond}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-mono font-bold text-slate-500">
+              {visibleItems.length} satır
+            </span>
+          </div>
+        </section>
+
+        {/* 3. Kalem Listesi Bento Alanı */}
+        <section className="rounded-[28px] bg-[#EEF0FA] p-3.5 space-y-2.5">
+          {visibleItems.length === 0 ? (
+            <div className="rounded-[22px] bg-white py-9 px-4 text-center space-y-2">
+              <p className="text-xs font-extrabold text-[#0D0E12]">
+                {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} listesinde henüz tüp yok
+              </p>
+              <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                Yukarıdaki <strong>BARKOD</strong> butonuyla QR / Data Matrix / barkod okutun veya{' '}
+                <strong>EKLE</strong> ile stoktan seçin.
+              </p>
+            </div>
+          ) : (
+            visibleItems.map((item) => {
+              const safetyWarning =
+                item.direction === 'verilen' && (item.has_anomaly || item.condition === 'Boş');
+              return (
+                <div
+                  key={`${item.qr_code}-${item.direction}`}
+                  className={`rounded-[22px] p-3.5 bg-white shadow-2xs space-y-2 border ${
+                    safetyWarning ? 'border-red-400 ring-1 ring-red-200' : 'border-transparent'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <GasBadge gasType={item.gas_type} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-extrabold text-xs text-[#0D0E12]">
+                            {item.qr_code}
                           </span>
-                        )}
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#EEF0FA] text-slate-700">
+                            {item.water_volume_liters} L
+                          </span>
+                          {item.scan_format && (
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#1A3BF5]/10 text-[#1A3BF5]">
+                              {item.scan_format}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                          {item.gas_type} • <strong>{item.reading_summary}</strong>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-600 truncate mt-0.5">
-                        {item.gas_type} • <strong>{item.reading_summary}</strong>
-                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleItemCondition(item.qr_code, item.direction)}
+                        title="Dolu / Boş durumunu değiştir"
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
+                          item.condition === 'Dolu'
+                            ? 'bg-[#DCFCE7] text-[#15803D]'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {item.condition}
+                      </button>
+                      <Link
+                        to={`/t/${encodeURIComponent(item.qr_code)}`}
+                        className="w-8 h-8 rounded-full bg-[#EEF0FA] text-[#0D0E12] hover:text-[#1A3BF5] grid place-items-center"
+                        title="Tüp Detay & Fizik Kartı"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.qr_code, item.direction)}
+                        className="w-8 h-8 rounded-full bg-red-50 text-red-600 grid place-items-center"
+                        aria-label="Kaldır"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => toggleItemCondition(item.qr_code, item.direction)}
-                      title="Dolu / Boş durumunu değiştir"
-                      className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border ${
-                        item.condition === 'Dolu'
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                          : 'bg-amber-50 border-amber-300 text-amber-800'
-                      }`}
-                    >
-                      {item.condition}
-                    </button>
-                    <Link
-                      to={`/t/${encodeURIComponent(item.qr_code)}`}
-                      className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:text-[#F05A14]"
-                      title="Tüp Detay & Fizik Kartı"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.qr_code, item.direction)}
-                      className="p-1.5 rounded-lg bg-red-50 text-red-600"
-                      aria-label="Kaldır"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {safetyWarning && (
+                    <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-bold text-red-800 flex items-center gap-1.5">
+                      {item.has_anomaly ? (
+                        <>
+                          <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
+                          <span>Sızıntı uyarılı tüp — müşteriye vermeden kontrol edin!</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>Boş tüp VERİLEN sekmesinde — gerekirse ALINAN sekmesine ekleyin.</span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
+              );
+            })
+          )}
 
-                {safetyWarning && (
-                  <div className="rounded-lg bg-red-100 border border-red-200 px-2.5 py-1.5 text-[11px] font-bold text-red-800 flex items-center gap-1.5">
-                    {item.has_anomaly ? (
-                      <>
-                        <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
-                        <span>Sızıntı uyarılı tüp — müşteriye vermeden kontrol edin!</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>Boş tüp VERİLEN sekmesinde — gerekirse ALINAN sekmesine ekleyin.</span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
-
-        {/* Evrak Notu */}
-        <div className="pt-2">
+          {/* Evrak Notu */}
           <input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="İsteğe bağlı teslimat / şantiye notu..."
-            className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#F05A14] outline-none"
+            className="w-full px-4 py-3 rounded-2xl bg-white border border-slate-200/80 text-xs font-medium text-[#0D0E12] placeholder:text-slate-400 focus:border-[#1A3BF5] outline-none"
           />
-        </div>
+        </section>
       </div>
 
       {/* Yazdırma Görünümü (Print CSS ile YAZDIR butonunda çıkar) */}
@@ -553,15 +561,15 @@ export const DocumentFormPage: React.FC = () => {
 
       {/* 1. Müşteri Seçici Modalı */}
       {showCustomerPicker && (
-        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col">
-            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between gap-2">
-              <h2 className="font-bold text-base">Müşteri / Cari Seçin</h2>
-              <div className="flex items-center gap-1.5">
+        <div className="no-print fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col">
+            <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm">Müşteri / Cari Seçin</h2>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowNewCustomerForm((v) => !v)}
-                  className="px-2.5 py-1 rounded-full bg-white text-[#F05A14] text-xs font-extrabold inline-flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold inline-flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Yeni Cari
@@ -569,7 +577,7 @@ export const DocumentFormPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCustomerPicker(false)}
-                  className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+                  className="w-8 h-8 rounded-full bg-white/10 text-white grid place-items-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -595,7 +603,7 @@ export const DocumentFormPage: React.FC = () => {
                   setNewCustName('');
                   setNewCustPhone('');
                 }}
-                className="p-4 space-y-3 overflow-y-auto"
+                className="p-5 space-y-3 overflow-y-auto"
               >
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
@@ -607,7 +615,7 @@ export const DocumentFormPage: React.FC = () => {
                       value={newCustCode}
                       onChange={(e) => setNewCustCode(e.target.value)}
                       placeholder="Cari kodu (opsiyonel)"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase"
+                      className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 bg-[#EEF0FA]/50 text-xs font-mono uppercase outline-none focus:border-[#1A3BF5]"
                     />
                   </div>
                   <div>
@@ -615,7 +623,7 @@ export const DocumentFormPage: React.FC = () => {
                     <select
                       value={newCustCat}
                       onChange={(e) => setNewCustCat(e.target.value as Customer['category'])}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                      className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 bg-[#EEF0FA]/50 text-xs font-bold outline-none focus:border-[#1A3BF5]"
                     >
                       <option value="Endüstriyel">Endüstriyel</option>
                       <option value="Medikal">Medikal</option>
@@ -633,7 +641,7 @@ export const DocumentFormPage: React.FC = () => {
                     value={newCustName}
                     onChange={(e) => setNewCustName(e.target.value)}
                     placeholder="Firma veya kişi adı girin"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase"
+                    className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 bg-[#EEF0FA]/50 text-xs font-bold uppercase outline-none focus:border-[#1A3BF5]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -643,7 +651,7 @@ export const DocumentFormPage: React.FC = () => {
                       type="text"
                       value={newCustCity}
                       onChange={(e) => setNewCustCity(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 bg-[#EEF0FA]/50 text-xs outline-none focus:border-[#1A3BF5]"
                     />
                   </div>
                   <div>
@@ -653,28 +661,28 @@ export const DocumentFormPage: React.FC = () => {
                       value={newCustPhone}
                       onChange={(e) => setNewCustPhone(e.target.value)}
                       placeholder="05XX..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 bg-[#EEF0FA]/50 text-xs outline-none focus:border-[#1A3BF5]"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold"
+                  className="w-full py-3 rounded-2xl bg-[#1A3BF5] text-white text-xs font-extrabold shadow-md shadow-[#1A3BF5]/25"
                 >
                   Cariyi Kaydet ve Seç
                 </button>
               </form>
             ) : (
               <>
-                <div className="p-3 border-b border-slate-200">
+                <div className="p-3.5 border-b border-slate-100">
                   <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={customerSearch}
                       onChange={(e) => setCustomerSearch(e.target.value)}
                       placeholder="Cari kodu, firma veya kişi adı ara..."
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold outline-none focus:border-[#F05A14] focus:bg-white"
+                      className="w-full pl-10 pr-3 py-2.5 rounded-full border border-slate-200 bg-[#EEF0FA]/60 text-xs font-semibold outline-none focus:border-[#1A3BF5] focus:bg-white"
                     />
                   </div>
                 </div>
@@ -689,7 +697,7 @@ export const DocumentFormPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowNewCustomerForm(true)}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#F05A14] text-white text-xs font-extrabold"
+                        className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#1A3BF5] text-white text-xs font-extrabold"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Yeni Cari Ekle
@@ -704,17 +712,19 @@ export const DocumentFormPage: React.FC = () => {
                           setSelectedCustomer(c);
                           setShowCustomerPicker(false);
                         }}
-                        className="w-full text-left px-4 py-3 hover:bg-orange-50 active:bg-orange-100 flex items-center justify-between gap-2"
+                        className="w-full text-left px-4 py-3.5 hover:bg-[#EEF0FA]/60 active:bg-[#EEF0FA] flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-[11px] font-mono font-extrabold text-[#F05A14]">
+                          <div className="text-[11px] font-mono font-extrabold text-[#1A3BF5]">
                             {c.code} • {c.category}
                           </div>
-                          <div className="text-xs font-bold text-slate-900 truncate">{c.name}</div>
+                          <div className="text-xs font-extrabold text-[#0D0E12] truncate">
+                            {c.name}
+                          </div>
                           <div className="text-[11px] text-slate-500">{c.city}</div>
                         </div>
                         {selectedCustomer?.id === c.id && (
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                          <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0" />
                         )}
                       </button>
                     ))
@@ -728,24 +738,24 @@ export const DocumentFormPage: React.FC = () => {
 
       {/* 2. HESAP (Cari Zimmet & Özet) Modalı */}
       {showAccountModal && selectedCustomer && (
-        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-md bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col">
-            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between">
-              <h2 className="font-bold text-base">Cari Hesap &amp; Tüp Zimmeti</h2>
+        <div className="no-print fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col">
+            <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between">
+              <h2 className="font-extrabold text-sm">Cari Hesap &amp; Tüp Zimmeti</h2>
               <button
                 type="button"
                 onClick={() => setShowAccountModal(false)}
-                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+                className="w-8 h-8 rounded-full bg-white/10 text-white grid place-items-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 overflow-y-auto space-y-4">
-              <div className="rounded-xl bg-orange-50 border border-orange-200 p-3 space-y-1">
-                <div className="text-xs font-mono font-extrabold text-[#F05A14]">
+            <div className="p-5 overflow-y-auto space-y-4">
+              <div className="rounded-2xl bg-[#EEF0FA] p-3.5 space-y-1">
+                <div className="text-xs font-mono font-extrabold text-[#1A3BF5]">
                   {selectedCustomer.code} ({selectedCustomer.category})
                 </div>
-                <div className="text-sm font-extrabold text-slate-900">{selectedCustomer.name}</div>
+                <div className="text-sm font-extrabold text-[#0D0E12]">{selectedCustomer.name}</div>
                 <div className="flex flex-wrap gap-3 text-xs text-slate-600 pt-1">
                   <span className="inline-flex items-center gap-1">
                     <Building2 className="w-3.5 h-3.5" /> {selectedCustomer.city}
@@ -759,17 +769,17 @@ export const DocumentFormPage: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 text-center">
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                  <div className="text-base font-extrabold text-slate-900">
+                <div className="rounded-2xl bg-[#EEF0FA] p-3">
+                  <div className="text-base font-black text-[#0D0E12] tabular-nums">
                     {formatTR(selectedCustomer.balance_tl, 0)} ₺
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-500">Cari Bakiye</div>
+                  <div className="text-[11px] font-bold text-slate-500">Cari Bakiye</div>
                 </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                  <div className="text-base font-extrabold text-[#F05A14]">
+                <div className="rounded-2xl bg-[#1A3BF5] text-white p-3">
+                  <div className="text-base font-black tabular-nums">
                     {customerCylinders.length}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-500">Zimmetli Tüp</div>
+                  <div className="text-[11px] font-bold text-blue-100">Zimmetli Tüp</div>
                 </div>
               </div>
 
@@ -779,11 +789,11 @@ export const DocumentFormPage: React.FC = () => {
                   {customerCylinders.map((c) => (
                     <div
                       key={c.id}
-                      className="rounded-lg border border-slate-200 px-3 py-2 flex items-center justify-between text-xs"
+                      className="rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between text-xs"
                     >
                       <span className="font-mono font-bold">{c.qr_code}</span>
                       <span className="text-slate-600">{c.gas_type}</span>
-                      <span className="font-bold text-slate-800">{c.status}</span>
+                      <span className="font-bold text-[#0D0E12]">{c.status}</span>
                     </div>
                   ))}
                 </div>
@@ -795,10 +805,10 @@ export const DocumentFormPage: React.FC = () => {
                   {customerDocs.map((d) => (
                     <div
                       key={d.id}
-                      className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between text-xs"
+                      className="rounded-xl bg-[#EEF0FA]/60 px-3 py-2 flex items-center justify-between text-xs"
                     >
-                      <span className="font-mono font-bold text-slate-800">{d.doc_no}</span>
-                      <span className="text-[11px] text-slate-600">
+                      <span className="font-mono font-bold text-[#0D0E12]">{d.doc_no}</span>
+                      <span className="text-[11px] font-bold text-[#1A3BF5]">
                         V:{d.verilen_count} / A:{d.alinan_count}
                       </span>
                     </div>
@@ -812,31 +822,31 @@ export const DocumentFormPage: React.FC = () => {
 
       {/* 3. EKLE (Stoktan Tüp Seçici) Modalı */}
       {showCylinderPicker && (
-        <div className="no-print fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg bg-white sm:rounded-2xl rounded-t-2xl overflow-hidden shadow-2xl max-h-[86dvh] flex flex-col">
-            <div className="bg-[#F05A14] text-white px-4 py-3 flex items-center justify-between">
+        <div className="no-print fixed inset-0 z-50 bg-[#0D0E12]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] overflow-hidden shadow-2xl max-h-[86dvh] flex flex-col">
+            <div className="bg-[#0D0E12] text-white px-5 py-4 flex items-center justify-between">
               <div>
-                <h2 className="font-bold text-sm">
+                <h2 className="font-extrabold text-sm">
                   {activeTab === 'verilen' ? 'VERİLEN' : 'ALINAN'} Listesine Tüp Ekle
                 </h2>
-                <p className="text-[11px] text-orange-100">Filtre: {conditionFilter}</p>
+                <p className="text-[11px] text-slate-400">Filtre: {conditionFilter}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCylinderPicker(false)}
-                className="w-8 h-8 rounded-full bg-white text-[#F05A14] grid place-items-center"
+                className="w-8 h-8 rounded-full bg-white/10 text-white grid place-items-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-3 border-b border-slate-200">
+            <div className="p-3.5 border-b border-slate-100">
               <input
                 type="text"
                 value={cylSearch}
                 onChange={(e) => setCylSearch(e.target.value)}
                 placeholder="Tüp kodu, gaz türü veya lokasyon ara..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold outline-none focus:border-[#F05A14] focus:bg-white"
+                className="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-[#EEF0FA]/60 text-xs font-semibold outline-none focus:border-[#1A3BF5] focus:bg-white"
               />
             </div>
 
@@ -857,20 +867,20 @@ export const DocumentFormPage: React.FC = () => {
                         pushToast({ tone: 'success', title: res.message });
                       }
                     }}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-orange-50 disabled:opacity-45 flex items-center justify-between gap-2.5"
+                    className="w-full text-left px-4 py-3 hover:bg-[#EEF0FA]/60 disabled:opacity-45 flex items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <GasBadge gasType={cyl.gas_type} size="sm" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-extrabold text-xs text-slate-900">
+                          <span className="font-mono font-extrabold text-xs text-[#0D0E12]">
                             {cyl.qr_code}
                           </span>
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EEF0FA] font-bold text-slate-700">
                             {cyl.status}
                           </span>
                           {cyl.has_anomaly && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 font-extrabold text-red-700">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 font-extrabold text-red-700">
                               Sızıntı!
                             </span>
                           )}
@@ -880,7 +890,7 @@ export const DocumentFormPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-extrabold text-[#F05A14] shrink-0">
+                    <span className="text-xs font-extrabold text-[#1A3BF5] shrink-0">
                       {alreadyIn ? 'Eklendi' : '+ Ekle'}
                     </span>
                   </button>
